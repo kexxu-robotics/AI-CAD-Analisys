@@ -1,0 +1,189 @@
+{
+ "graph_lock": {
+  "nodes": {
+   "0": {
+    "options": "brotli:enable_debug=False\nbrotli:enable_log=False\nbrotli:enable_portable=False\nbrotli:enable_rbit=True\nbrotli:endianness=None\nbrotli:fPIC=True\nbrotli:shared=False\nbrotli:target_bits=None\nbzip2:build_executable=True\nbzip2:fPIC=True\nbzip2:shared=False\nfreetype:fPIC=True\nfreetype:shared=False\nfreetype:subpixel=False\nfreetype:with_brotli=True\nfreetype:with_bzip2=True\nfreetype:with_png=True\nfreetype:with_zlib=True\nicu:dat_package_file=None\nicu:data_packaging=archive\nicu:fPIC=True\nicu:shared=False\nicu:with_dyload=True\nicu:with_extras=False\nicu:with_icuio=True\njbig:build_executables=True\njbig:fPIC=True\njbig:shared=False\nlcms:fPIC=True\nlcms:shared=False\nlibaesgm:fPIC=True\nlibaesgm:shared=False\nlibdeflate:fPIC=True\nlibdeflate:shared=False\nlibjpeg:fPIC=True\nlibjpeg:shared=False\nlibpng:api_prefix=\nlibpng:fPIC=True\nlibpng:shared=False\nlibpng:sse=True\nlibtiff:cxx=True\nlibtiff:fPIC=True\nlibtiff:jbig=True\nlibtiff:jpeg=libjpeg\nlibtiff:libdeflate=True\nlibtiff:lzma=True\nlibtiff:shared=False\nlibtiff:webp=True\nlibtiff:zlib=True\nlibtiff:zstd=True\nlibwebp:fPIC=True\nlibwebp:near_lossless=True\nlibwebp:shared=False\nlibwebp:swap_16bit_csp=False\nlibwebp:with_simd=True\nopenjpeg:build_codec=False\nopenjpeg:fPIC=True\nopenjpeg:shared=False\npdf-writer:fPIC=True\npdf-writer:shared=False\npdf-writer:with_jpeg=True\npdf-writer:with_png=True\npdf-writer:with_tiff=True\npdfium:fPIC=True\npdfium:shared=False\npdfium:with_libjpeg=libjpeg\nxz_utils:fPIC=True\nxz_utils:shared=False\nzlib:fPIC=True\nzlib:shared=False\nzstd:build_programs=True\nzstd:fPIC=True\nzstd:shared=False\nzstd:threading=True",
+    "requires": [
+     "1",
+     "11",
+     "2"
+    ],
+    "build_requires": [
+     "19"
+    ],
+    "path": "conanfile.txt",
+    "context": "host"
+   },
+   "1": {
+    "ref": "pdfium/95.0.4629",
+    "options": "fPIC=True\nshared=False\nwith_libjpeg=libjpeg\nbrotli:enable_debug=False\nbrotli:enable_log=False\nbrotli:enable_portable=False\nbrotli:enable_rbit=True\nbrotli:endianness=None\nbrotli:fPIC=True\nbrotli:shared=False\nbrotli:target_bits=None\nbzip2:build_executable=True\nbzip2:fPIC=True\nbzip2:shared=False\nfreetype:fPIC=True\nfreetype:shared=False\nfreetype:subpixel=False\nfreetype:with_brotli=True\nfreetype:with_bzip2=True\nfreetype:with_png=True\nfreetype:with_zlib=True\nicu:dat_package_file=None\nicu:data_packaging=archive\nicu:fPIC=True\nicu:shared=False\nicu:with_dyload=True\nicu:with_extras=False\nicu:with_icuio=True\nlcms:fPIC=True\nlcms:shared=False\nlibjpeg:fPIC=True\nlibjpeg:shared=False\nlibpng:api_prefix=\nlibpng:fPIC=True\nlibpng:shared=False\nlibpng:sse=True\nopenjpeg:build_codec=False\nopenjpeg:fPIC=True\nopenjpeg:shared=False\nzlib:fPIC=True\nzlib:shared=False",
+    "package_id": "f9fb3260703a919f33ac631b573105e704c0c36f",
+    "prev": "0",
+    "requires": [
+     "2",
+     "7",
+     "8",
+     "9",
+     "4",
+     "10"
+    ],
+    "context": "host"
+   },
+   "2": {
+    "ref": "freetype/2.13.2",
+    "options": "fPIC=True\nshared=False\nsubpixel=False\nwith_brotli=True\nwith_bzip2=True\nwith_png=True\nwith_zlib=True\nbrotli:enable_debug=False\nbrotli:enable_log=False\nbrotli:enable_portable=False\nbrotli:enable_rbit=True\nbrotli:endianness=None\nbrotli:fPIC=True\nbrotli:shared=False\nbrotli:target_bits=None\nbzip2:build_executable=True\nbzip2:fPIC=True\nbzip2:shared=False\nlibpng:api_prefix=\nlibpng:fPIC=True\nlibpng:shared=False\nlibpng:sse=True\nzlib:fPIC=True\nzlib:shared=False",
+    "package_id": "b56d4689cd271215da091c010c21a107750bc7d2",
+    "prev": "0",
+    "requires": [
+     "3",
+     "4",
+     "5",
+     "6"
+    ],
+    "context": "host"
+   },
+   "3": {
+    "ref": "libpng/1.6.44",
+    "options": "api_prefix=\nfPIC=True\nshared=False\nsse=True\nzlib:fPIC=True\nzlib:shared=False",
+    "package_id": "862cf4ffed97736adec2eac3495efa5cd7cd2e2a",
+    "prev": "0",
+    "requires": [
+     "4"
+    ],
+    "context": "host"
+   },
+   "4": {
+    "ref": "zlib/1.3.1",
+    "options": "fPIC=True\nshared=False",
+    "package_id": "f1d034fd5822e6c07e87b6e8e39bd77348a619ba",
+    "prev": "0",
+    "context": "host"
+   },
+   "5": {
+    "ref": "bzip2/1.0.8",
+    "options": "build_executable=True\nfPIC=True\nshared=False",
+    "package_id": "dd8667ed0fe7b6b84b3b19b8a47890cfea44e9a4",
+    "prev": "0",
+    "context": "host"
+   },
+   "6": {
+    "ref": "brotli/1.1.0",
+    "options": "enable_debug=False\nenable_log=False\nenable_portable=False\nenable_rbit=True\nendianness=None\nfPIC=True\nshared=False\ntarget_bits=None",
+    "package_id": "663e4ee63b10b6e60d9eb30b6c4687dceedd88af",
+    "prev": "0",
+    "context": "host"
+   },
+   "7": {
+    "ref": "icu/74.1",
+    "options": "dat_package_file=None\ndata_packaging=archive\nfPIC=True\nshared=False\nwith_dyload=True\nwith_extras=False\nwith_icuio=True",
+    "package_id": "e92e94b9d080d94d8d66506d3a1c62e76a0e542d",
+    "prev": "0",
+    "context": "host"
+   },
+   "8": {
+    "ref": "lcms/2.14",
+    "options": "fPIC=True\nshared=False",
+    "package_id": "f1d034fd5822e6c07e87b6e8e39bd77348a619ba",
+    "prev": "0",
+    "context": "host"
+   },
+   "9": {
+    "ref": "openjpeg/2.5.0",
+    "options": "build_codec=False\nfPIC=True\nshared=False",
+    "package_id": "f1d034fd5822e6c07e87b6e8e39bd77348a619ba",
+    "prev": "0",
+    "context": "host"
+   },
+   "10": {
+    "ref": "libjpeg/9e",
+    "options": "fPIC=True\nshared=False",
+    "package_id": "f1d034fd5822e6c07e87b6e8e39bd77348a619ba",
+    "prev": "0",
+    "context": "host"
+   },
+   "11": {
+    "ref": "pdf-writer/4.6.7",
+    "options": "fPIC=True\nshared=False\nwith_jpeg=True\nwith_png=True\nwith_tiff=True\nbrotli:enable_debug=False\nbrotli:enable_log=False\nbrotli:enable_portable=False\nbrotli:enable_rbit=True\nbrotli:endianness=None\nbrotli:fPIC=True\nbrotli:shared=False\nbrotli:target_bits=None\nbzip2:build_executable=True\nbzip2:fPIC=True\nbzip2:shared=False\nfreetype:fPIC=True\nfreetype:shared=False\nfreetype:subpixel=False\nfreetype:with_brotli=True\nfreetype:with_bzip2=True\nfreetype:with_png=True\nfreetype:with_zlib=True\njbig:build_executables=True\njbig:fPIC=True\njbig:shared=False\nlibaesgm:fPIC=True\nlibaesgm:shared=False\nlibdeflate:fPIC=True\nlibdeflate:shared=False\nlibjpeg:fPIC=True\nlibjpeg:shared=False\nlibpng:api_prefix=\nlibpng:fPIC=True\nlibpng:shared=False\nlibpng:sse=True\nlibtiff:cxx=True\nlibtiff:fPIC=True\nlibtiff:jbig=True\nlibtiff:jpeg=libjpeg\nlibtiff:libdeflate=True\nlibtiff:lzma=True\nlibtiff:shared=False\nlibtiff:webp=True\nlibtiff:zlib=True\nlibtiff:zstd=True\nlibwebp:fPIC=True\nlibwebp:near_lossless=True\nlibwebp:shared=False\nlibwebp:swap_16bit_csp=False\nlibwebp:with_simd=True\nxz_utils:fPIC=True\nxz_utils:shared=False\nzlib:fPIC=True\nzlib:shared=False\nzstd:build_programs=True\nzstd:fPIC=True\nzstd:shared=False\nzstd:threading=True",
+    "package_id": "e7b2a0bdb6389c33f88e4653597d72894a31f7f9",
+    "prev": "0",
+    "requires": [
+     "2",
+     "12",
+     "4",
+     "10",
+     "3",
+     "13"
+    ],
+    "context": "host"
+   },
+   "12": {
+    "ref": "libaesgm/2013.1.1",
+    "options": "fPIC=True\nshared=False",
+    "package_id": "f1d034fd5822e6c07e87b6e8e39bd77348a619ba",
+    "prev": "0",
+    "context": "host"
+   },
+   "13": {
+    "ref": "libtiff/4.6.0",
+    "options": "cxx=True\nfPIC=True\njbig=True\njpeg=libjpeg\nlibdeflate=True\nlzma=True\nshared=False\nwebp=True\nzlib=True\nzstd=True\njbig:build_executables=True\njbig:fPIC=True\njbig:shared=False\nlibdeflate:fPIC=True\nlibdeflate:shared=False\nlibjpeg:fPIC=True\nlibjpeg:shared=False\nlibwebp:fPIC=True\nlibwebp:near_lossless=True\nlibwebp:shared=False\nlibwebp:swap_16bit_csp=False\nlibwebp:with_simd=True\nxz_utils:fPIC=True\nxz_utils:shared=False\nzlib:fPIC=True\nzlib:shared=False\nzstd:build_programs=True\nzstd:fPIC=True\nzstd:shared=False\nzstd:threading=True",
+    "package_id": "4a95a9c70b3b4ea80724f6390e7b6bec004c667c",
+    "prev": "0",
+    "requires": [
+     "4",
+     "14",
+     "15",
+     "10",
+     "16",
+     "17",
+     "18"
+    ],
+    "context": "host"
+   },
+   "14": {
+    "ref": "libdeflate/1.19",
+    "options": "fPIC=True\nshared=False",
+    "package_id": "f1d034fd5822e6c07e87b6e8e39bd77348a619ba",
+    "prev": "0",
+    "context": "host"
+   },
+   "15": {
+    "ref": "xz_utils/5.4.5",
+    "options": "fPIC=True\nshared=False",
+    "package_id": "f1d034fd5822e6c07e87b6e8e39bd77348a619ba",
+    "prev": "0",
+    "context": "host"
+   },
+   "16": {
+    "ref": "jbig/20160605",
+    "options": "build_executables=True\nfPIC=True\nshared=False",
+    "package_id": "d602d492d75c1d60ec805e3a5393b27f7547454d",
+    "prev": "0",
+    "context": "host"
+   },
+   "17": {
+    "ref": "zstd/1.5.5",
+    "options": "build_programs=True\nfPIC=True\nshared=False\nthreading=True",
+    "package_id": "d32f66d1bcdcb0604280c1f39481b1a9c5a90bbd",
+    "prev": "0",
+    "context": "host"
+   },
+   "18": {
+    "ref": "libwebp/1.3.2",
+    "options": "fPIC=True\nnear_lossless=True\nshared=False\nswap_16bit_csp=False\nwith_simd=True",
+    "package_id": "1fc93e8067802b315fb9a103e2e53e5930e1cee6",
+    "prev": "0",
+    "context": "host"
+   },
+   "19": {
+    "ref": "cmake/3.26.4",
+    "options": "",
+    "package_id": "4db1be536558d833e52e862fd84d64d75c2b3656",
+    "prev": "0",
+    "context": "host"
+   }
+  },
+  "revisions_enabled": false
+ },
+ "version": "0.4",
+ "profile_host": "[settings]\narch=x86_64\narch_build=x86_64\nbuild_type=Release\ncompiler=gcc\ncompiler.libcxx=libstdc++\ncompiler.version=14\nos=Linux\nos_build=Linux\n[options]\n[build_requires]\n*: cmake/3.26.4\n[env]\nCXXFLAGS=-include cstdint"
+}
