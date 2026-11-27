@@ -1,0 +1,68 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="theme-color" content="#ffffff" />
+    <title>Ask a drawing · Kexxu</title>
+    <meta name="description" content="Ask a question about a CAD PDF and inspect the visual evidence." />
+    <link rel="stylesheet" href="/static/style.css" />
+    <link rel="stylesheet" href="/static/ask.css" />
+    <script src="/static/ask.js" defer></script>
+  </head>
+  <body>
+    <div class="app-shell">
+      <aside class="sidebar" aria-label="Workspace navigation">
+        <div class="sidebar-brand"><span class="brand-symbol" aria-hidden="true"><span></span><span></span></span><strong>Kexxu</strong></div>
+        <nav class="sidebar-nav" aria-label="Main navigation">
+          <a class="nav-item" href="/"><span class="nav-icon" aria-hidden="true">▣</span> Compare drawings</a>
+          <a class="nav-item selected" href="/ask" aria-current="page"><span class="nav-icon" aria-hidden="true">◫</span> Ask a drawing</a>
+          <a class="nav-item" href="/docs" target="_blank" rel="noopener"><span class="nav-icon" aria-hidden="true">⌘</span> API reference</a>
+        </nav>
+        <div class="sidebar-foot"><span class="online-dot" aria-hidden="true"></span><span>Local workspace</span></div>
+      </aside>
+
+      <div class="main-column">
+        <header class="topbar"><div class="mobile-brand">Kexxu</div><span class="topbar-title">Ask a drawing</span><span class="topbar-meta">One-page PDF · MVP</span></header>
+        <main class="main-content">
+          <div class="content-wrap ask-wrap">
+            <header class="welcome"><h1>Ask about a drawing</h1><p>Upload one CAD PDF and ask a specific question. The answer includes a visual evidence area you can inspect in the drawing.</p></header>
+
+            <section class="ask-input" aria-labelledby="ask-upload-heading">
+              <div class="section-title-row"><h2 id="ask-upload-heading">Drawing</h2><span>One-page PDF</span></div>
+              <div class="ask-upload-card" id="ask-card">
+                <div class="ask-drop" id="ask-drop" role="button" tabindex="0" aria-label="Choose a CAD PDF">
+                  <input id="ask-file" class="visually-hidden" type="file" accept="application/pdf,.pdf" aria-label="Choose a CAD PDF" />
+                  <div class="ask-empty" id="ask-empty"><span class="upload-icon" aria-hidden="true"></span><div><strong>Drop a CAD PDF here</strong><small>or choose a file from your computer</small></div></div>
+                  <iframe id="ask-preview" class="ask-preview" title="Drawing PDF preview" hidden></iframe>
+                </div>
+                <div class="card-footer"><div class="file-info"><strong id="ask-name">No file selected</strong><span id="ask-size">Up to 20 MB</span></div><button class="text-button" id="ask-select" type="button">Choose PDF</button></div>
+              </div>
+              <label class="question-label" for="question">Your question</label>
+              <textarea id="question" rows="3" maxlength="500" placeholder="For example: What is the H4 hole diameter?" spellcheck="true"></textarea>
+              <div class="ask-actions"><p id="ask-model-hint">Answers come from the configured vision model. Verify critical dimensions in the drawing.</p><button class="primary-button" id="ask-submit" type="button" disabled><span id="ask-submit-label">Ask drawing</span></button></div>
+              <p class="status-line" id="ask-status-line" role="status" aria-live="polite"><span class="status-dot" aria-hidden="true"></span><span id="ask-status">Choose a PDF and enter a question.</span></p>
+            </section>
+
+            <section class="live-section" id="ask-live" aria-labelledby="ask-live-heading" hidden>
+              <div class="live-heading"><div><p class="overline">LIVE MODEL OUTPUT</p><h2 id="ask-live-heading">Reading the drawing</h2><p>The image sent to the vision model appears here as soon as it is rendered.</p></div><span class="live-indicator">Streaming</span></div>
+              <div class="live-grid">
+                <div class="live-image-shell"><img id="ask-live-image" alt="Rendered CAD PDF page sent to the vision model" hidden /><p id="ask-live-image-note">Rendering the drawing...</p></div>
+                <div class="live-text-panel"><p class="overline">ANSWER AS IT ARRIVES</p><p id="ask-live-answer" class="live-answer">Waiting for model output...</p><div class="live-field"><strong>Visible evidence</strong><p id="ask-live-evidence">Waiting for model output...</p></div><p class="live-token-count" id="ask-live-tokens"></p></div>
+              </div>
+            </section>
+
+            <section class="ask-result" id="ask-result" aria-labelledby="answer-heading" hidden>
+              <div class="results-header"><div><p class="overline">ANSWER</p><h2 id="answer-heading">From your drawing</h2><p>Check the highlighted area against the source PDF.</p></div><a id="ask-download" class="download-button" href="#" download="marked-drawing.pdf">Download marked PDF</a></div>
+              <div class="ask-result-grid">
+                <div class="result-viewer"><div class="viewer-toolbar"><div class="viewer-tabs" role="group" aria-label="PDF view"><button class="viewer-tab active" type="button" data-ask-view="marked" aria-pressed="true">Marked PDF</button><button class="viewer-tab" type="button" data-ask-view="source" aria-pressed="false">Original PDF</button></div><a id="ask-open-pdf" href="#" target="_blank" rel="noopener">Open PDF</a></div><iframe id="ask-result-pdf" class="result-pdf" title="Marked drawing PDF"></iframe></div>
+                <aside class="ask-answer-panel"><div class="answer-main"><p class="overline">RESPONSE</p><p id="answer-text" class="answer-text"></p><p id="answer-uncertainty" class="answer-uncertainty" hidden></p></div><div class="evidence-block"><div class="evidence-heading"><h3>Visual evidence</h3><span id="answer-location"></span></div><p id="answer-quote" class="evidence-quote"></p><img id="answer-image" alt="Crop of the drawing used as visual evidence" /><p id="answer-basis" class="evidence-note"></p></div></aside>
+              </div>
+            </section>
+            <footer class="page-footer">This is a visual aid. Confirm dimensions and engineering decisions in the source drawing.</footer>
+          </div>
+        </main>
+      </div>
+    </div>
+  </body>
+</html>

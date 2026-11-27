@@ -1,0 +1,148 @@
+import asyncio
+import io
+import json
+import tempfile
+import unittest
+from pathlib import Path
+from types import SimpleNamespace
+from unittest.mock import patch
+
+from api.src.vlm import RegionExplanation, _completion, build_explanation, partial_json_string
+
+
+REGION = {
+    "page_a": 1, "page_b": 1, "output_page": 1,
+    "kind": "changed_region", "x": 10, "y": 20,
+    "width": 30, "height": 40, "pair_image": "regions/1_pair.png",
+}
+
+
+class VlmTests(unittest.TestCase):
+    def test_partial_json_fields_stream_as_text_arrives(self):
+        self.assertEqual(partial_json_string('{"answer":"The H4 dia', "answer"), "The H4 dia")
+        self.assertEqual(partial_json_string('{"answer":"H4 \\"16\\""}', "answer"), 'H4 "16"')
+        self.assertEqual(partial_json_string('{"before":"12","after":"16', "after"), "16")
+
+    def test_completion_sends_one_labeled_pair_image(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            directory = Path(temporary)
+            (directory / "regions").mkdir()
+            (directory / REGION["pair_image"]).write_bytes(b"png-bytes")
+            settings = SimpleNamespace(
+                VLM_BASE_URL="http://example.test/v1", VLM_MODEL="qwen-test",
+                VLM_API_KEY="test-key", VLM_TIMEOUT_SECONDS=10,
+            )
+            answer = {"choices": [{"message": {"content": json.dumps({
+                "before": "25", "after": "30", "change": "dimension changed",
+                "uncertainty": "",
+            })}}]}
+            with patch("api.src.vlm.request.build_opener") as build_opener:
+                open_url = build_opener.return_value.open
+                open_url.return_value = io.BytesIO(json.dumps(answer).encode())
+                result = _completion(REGION, directory, settings, "Focus on hole diameters")
+
+            sent = open_url.call_args.args[0]
+            body = json.loads(sent.data)
+            content = body["messages"][1]["content"]
+            self.assertEqual(len([item for item in content if item["type"] == "image_url"]), 1)
+            self.assertIn("A/before is on the left", content[0]["text"])
+            self.assertIn("Describe only observable changes, in English", content[0]["text"])
+            self.assertIn("Requested focus from the user: Focus on hole diameters", content[0]["text"])
+            self.assertEqual(result.change, "dimension changed")
+            self.assertEqual(sent.get_header("Authorization"), "Bearer test-key")
+
+    def test_completion_retries_truncated_json(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            directory = Path(temporary)
+            (directory / "regions").mkdir()
+            (directory / REGION["pair_image"]).write_bytes(b"png-bytes")
+            settings = SimpleNamespace(
+                VLM_BASE_URL="http://example.test/v1", VLM_MODEL="qwen-test",
+                VLM_API_KEY="", VLM_TIMEOUT_SECONDS=10,
+            )
+            responses = [
+                {"choices": [{"finish_reason": "length", "message": {"content": '{"before":"partial'}}]},
+                {"choices": [{"finish_reason": "stop", "message": {"content": json.dumps({
+                    "before": "12", "after": "16", "change": "hole enlarged", "uncertainty": "",
+                })}}]},
+            ]
+            with patch("api.src.vlm.request.build_opener") as build_opener:
+                open_url = build_opener.return_value.open
+                open_url.side_effect = [io.BytesIO(json.dumps(item).encode()) for item in responses]
+                result = _completion(REGION, directory, settings)
+            self.assertEqual(result.change, "hole enlarged")
+            self.assertEqual(open_url.call_count, 2)
+            self.assertEqual(json.loads(open_url.call_args.args[0].data)["max_tokens"], 3200)
+
+    def test_completion_assembles_streamed_content(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            directory = Path(temporary)
+            (directory / "regions").mkdir()
+            (directory / REGION["pair_image"]).write_bytes(b"png-bytes")
+            settings = SimpleNamespace(
+                VLM_BASE_URL="http://example.test/v1", VLM_MODEL="qwen-test",
+                VLM_API_KEY="", VLM_TIMEOUT_SECONDS=10, VLM_STREAM=True,
+            )
+            answer = json.dumps({
+                "before": "12", "after": "16", "change": "hole enlarged", "uncertainty": "",
+            })
+            midpoint = len(answer) // 2
+            events = [
+                {"choices": [{"delta": {"content": answer[:midpoint]}, "finish_reason": None}]},
+                {"choices": [{"delta": {"content": answer[midpoint:]}, "finish_reason": "stop"}]},
+            ]
+            stream = b"".join(b"data: " + json.dumps(event).encode() + b"\n\n" for event in events)
+            stream += b"data: [DONE]\n\n"
+            partials = []
+            with patch("api.src.vlm.request.build_opener") as build_opener:
+                open_url = build_opener.return_value.open
+                open_url.return_value = io.BytesIO(stream)
+                result = _completion(REGION, directory, settings, "", partials.append)
+            self.assertEqual(result.change, "hole enlarged")
+            self.assertTrue(json.loads(open_url.call_args.args[0].data)["stream"])
+            self.assertEqual(open_url.call_count, 1)
+            self.assertTrue(any(0 < len(part) < len(answer) for part in partials))
+            self.assertEqual(partials[-1], answer)
+
+    def test_report_emits_live_region_and_stream_fields(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            directory = Path(temporary)
+            manifest = directory / "regions.json"
+            manifest.write_text(json.dumps({"regions": [REGION]}), encoding="utf-8")
+            settings = SimpleNamespace(VLM_BASE_URL="http://example.test/v1", VLM_MODEL="test",
+                                       VLM_MAX_REGIONS=50)
+            events = []
+
+            def fake_completion(region, parent, config, focus, on_chunk):
+                on_chunk('{"before":"12","after":"1')
+                on_chunk('{"before":"12","after":"16","change":"hole enlarged"}')
+                return RegionExplanation(before="12", after="16", change="hole enlarged",
+                                         uncertainty="")
+
+            with patch("api.src.vlm._completion", side_effect=fake_completion):
+                report, status = asyncio.run(build_explanation(manifest, settings, "", events.append))
+            self.assertEqual(status, "ready")
+            self.assertIn("hole enlarged", report)
+            self.assertEqual(events[0]["kind"], "region_started")
+            self.assertEqual(events[1]["fields"]["after"], "1")
+            self.assertEqual(events[-1]["summary"], "hole enlarged")
+
+    def test_report_handles_page_changes_and_failed_explanation(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            manifest = Path(temporary) / "regions.json"
+            manifest.write_text(json.dumps({"regions": [
+                REGION,
+                {**REGION, "kind": "added_page", "page_a": 0, "page_b": 2, "output_page": 2},
+            ]}), encoding="utf-8")
+            settings = SimpleNamespace(VLM_BASE_URL="", VLM_MODEL="", VLM_MAX_REGIONS=50)
+            report, status = asyncio.run(build_explanation(manifest, settings,
+                                                           "Focus on hole diameters"))
+            self.assertEqual(status, "partial")
+            self.assertTrue(report.startswith("# Changes\n"))
+            self.assertIn("Requested AI focus: Focus on hole diameters", report)
+            self.assertIn("configure VLM_BASE_URL", report)
+            self.assertIn("Page B 2 was added", report)
+
+
+if __name__ == "__main__":
+    unittest.main()

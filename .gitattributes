@@ -1,0 +1,2 @@
+# Preserve generated CAD exports exactly and keep their embedded font tables out of text diffs.
+examples/*.dxf -text -diff

@@ -1,1 +1,19 @@
 .env
+.venv/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.coverage
+htmlcov/
+tmp/
+examples/output/
+engine/build/
+engine/bin/
+*.log
+*.zip
+
+# Legacy local probes; use examples/run_demo.py for shareable API examples.
+tests/check_api_reachability.py
+tests/mock_openai_server.py
+tests/smoke_ask_endpoint.py
+tests/smoke_compare_endpoint.py

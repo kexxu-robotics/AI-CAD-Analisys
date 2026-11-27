@@ -10,15 +10,19 @@ from pathlib import Path
 from typing import Optional
 
 import aiofiles
-from fastapi import FastAPI, UploadFile, HTTPException
+from fastapi import FastAPI, UploadFile, HTTPException, Form
 from fastapi.responses import FileResponse
 from starlette.background import BackgroundTask
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.staticfiles import StaticFiles
 
 from .config import settings
+from .ask import router as ask_router
+from .vlm import build_explanation
 
 BINARY_PATH         = settings.BINARY_PATH.resolve()
 TMP_DIR             = settings.TMP_DIR.resolve()
+STATIC_DIR          = Path(__file__).resolve().parent.parent / "static"
 MAX_FILE_SIZE       = settings.MAX_FILE_SIZE_MB * 1024 * 1024
 PROCESS_TIMEOUT     = settings.PROCESS_TIMEOUT_SECONDS
 CHUNK_SIZE          = settings.CHUNK_SIZE_MB * 1024 * 1024
@@ -48,6 +52,15 @@ class Job:
     job_dir:      Optional[Path] = None
     zip_path:     Optional[Path] = None
     error_detail: str = ""
+    explain: bool = False
+    explanation_status: str = "not_requested"
+    focus_prompt: str = ""
+    current_region: int = 0
+    region_count: int = 0
+    current_image_ready: bool = False
+    streamed_characters: int = 0
+    live_fields: dict = field(default_factory=dict)
+    completed_regions: list[dict] = field(default_factory=list)
 
 
 jobs: dict[str, Job] = {}
@@ -73,6 +86,29 @@ app.add_middleware(
     allow_methods=["*"],
     allow_headers=["*"],
 )
+
+app.mount("/static", StaticFiles(directory=STATIC_DIR), name="static")
+app.include_router(ask_router)
+
+
+@app.get("/", include_in_schema=False)
+async def home():
+    return FileResponse(STATIC_DIR / "index.html", media_type="text/html")
+
+
+@app.get("/ask", include_in_schema=False)
+async def ask_home():
+    return FileResponse(STATIC_DIR / "ask.html", media_type="text/html")
+
+
+@app.get("/ui/config", include_in_schema=False)
+async def ui_config():
+    return {
+        "explanation_available": bool(settings.VLM_BASE_URL and settings.VLM_MODEL),
+        "ask_available": bool(settings.VLM_BASE_URL and settings.VLM_MODEL),
+        "max_file_size_mb": settings.MAX_FILE_SIZE_MB,
+        "ask_max_file_size_mb": settings.ASK_MAX_FILE_SIZE_MB,
+    }
 
 
 def cleanup(path: Path):
@@ -110,18 +146,24 @@ async def run_job(job: Job, input1: Path, input2: Path):
     output_a    = job_dir / "output_a.pdf"
     output_b    = job_dir / "output_b.pdf"
     zip_path    = job_dir / "results.zip"
+    region_manifest = job_dir / "regions.json"
+    explanation_path = job_dir / "changes.md"
 
     try:
         job.progress = "Awaiting processing slot…"
         async with _semaphore:
             job.status   = JobStatus.PROCESSING
-            job.progress = "Processando PDFs…"
+            job.progress = "Comparing PDF pages…"
             logger.info("[%s] Processing started", job.job_id)
 
-            proc = await asyncio.create_subprocess_exec(
-                str(BINARY_PATH),
-                str(input1), str(input2),
+            command = [
+                str(BINARY_PATH), str(input1), str(input2),
                 str(output_comp), str(output_a), str(output_b),
+            ]
+            if job.explain:
+                command.append(str(region_manifest))
+            proc = await asyncio.create_subprocess_exec(
+                *command,
                 stdout=asyncio.subprocess.PIPE,
                 stderr=asyncio.subprocess.PIPE,
                 cwd=job_dir,
@@ -149,6 +191,32 @@ async def run_job(job: Job, input1: Path, input2: Path):
             job.error_detail = "Some output PDFs are missing"
             return
 
+        if job.explain:
+            job.progress = "Explaining visual changes…"
+            try:
+                def on_explanation_progress(event: dict) -> None:
+                    kind = event["kind"]
+                    if kind == "region_started":
+                        job.current_region = event["index"]
+                        job.region_count = event["total"]
+                        job.current_image_ready = event["image_ready"]
+                        job.live_fields = {}
+                        job.streamed_characters = 0
+                        job.progress = f"AI analyzing change {job.current_region}/{job.region_count}..."
+                    elif kind == "stream":
+                        job.live_fields = event["fields"]
+                        job.streamed_characters = event["characters"]
+                    elif kind == "region_done":
+                        job.completed_regions.append({"index": event["index"],
+                                                      "summary": event["summary"]})
+                report, job.explanation_status = await build_explanation(
+                    region_manifest, settings, job.focus_prompt, on_explanation_progress)
+            except Exception:
+                logger.exception("[%s] Explanation failed", job.job_id)
+                report = "# Changes\n\nThe explanation could not be generated. Review the marked comparison PDF.\n"
+                job.explanation_status = "unavailable"
+            await asyncio.to_thread(explanation_path.write_text, report, encoding="utf-8")
+
         job.progress = "Compressing results…"
 
         def create_zip():
@@ -156,6 +224,8 @@ async def run_job(job: Job, input1: Path, input2: Path):
                 zf.write(output_comp, output_comp.name)
                 zf.write(output_a,    output_a.name)
                 zf.write(output_b,    output_b.name)
+                if job.explain:
+                    zf.write(explanation_path, explanation_path.name)
 
         await asyncio.to_thread(create_zip)
 
@@ -171,7 +241,13 @@ async def run_job(job: Job, input1: Path, input2: Path):
 
 
 @app.post("/process", status_code=202)
-async def process(file1: UploadFile, file2: UploadFile):
+async def process(file1: UploadFile, file2: UploadFile, explain: bool = Form(False),
+                  prompt: str = Form("")):
+    focus_prompt = " ".join(prompt.split())
+    if len(focus_prompt) > 500:
+        raise HTTPException(status_code=400, detail="The AI focus prompt must be 500 characters or fewer")
+    if focus_prompt and not explain:
+        raise HTTPException(status_code=400, detail="An AI focus prompt requires explain=true")
     job_id  = str(uuid.uuid4())
     job_dir = TMP_DIR / job_id
     job_dir.mkdir(parents=True, exist_ok=True)
@@ -188,7 +264,9 @@ async def process(file1: UploadFile, file2: UploadFile):
         cleanup(job_dir)
         raise
 
-    job          = Job(job_id=job_id, job_dir=job_dir)
+    job          = Job(job_id=job_id, job_dir=job_dir, explain=explain,
+                       focus_prompt=focus_prompt,
+                       explanation_status="pending" if explain else "not_requested")
     jobs[job_id] = job
 
     asyncio.create_task(run_job(job, input1, input2))
@@ -206,8 +284,28 @@ async def get_status(job_id: str):
         "job_id":   job.job_id,
         "status":   job.status,
         "progress": job.progress,
+        **({"analysis": {
+            "current_region": job.current_region,
+            "total_regions": job.region_count,
+            "image_ready": job.current_image_ready,
+            "streamed_characters": job.streamed_characters,
+            "fields": job.live_fields,
+            "completed": job.completed_regions,
+        }} if job.explain else {}),
+        **({"explanation_status": job.explanation_status} if job.explain else {}),
         **({"error": job.error_detail} if job.status == JobStatus.ERROR else {}),
     }
+
+
+@app.get("/analysis/{job_id}/region/{index}.png")
+async def get_analysis_image(job_id: str, index: int):
+    job = jobs.get(job_id)
+    if not job or not job.explain or index < 1 or index > job.current_region:
+        raise HTTPException(status_code=404, detail="Analysis image not found")
+    path = job.job_dir / "regions" / f"{index}_pair.png"
+    if not path.is_file():
+        raise HTTPException(status_code=404, detail="Analysis image not found")
+    return FileResponse(path, media_type="image/png")
 
 
 @app.get("/result/{job_id}")
@@ -226,6 +324,27 @@ async def get_result(job_id: str):
         filename="results.zip",
         background=BackgroundTask(cleanup, job.job_dir),
     )
+
+
+@app.get("/result/{job_id}/file/{filename}")
+async def get_result_file(job_id: str, filename: str):
+    allowed = {
+        "comparison.pdf": "application/pdf",
+        "output_a.pdf": "application/pdf",
+        "output_b.pdf": "application/pdf",
+        "changes.md": "text/plain; charset=utf-8",
+    }
+    if filename not in allowed:
+        raise HTTPException(status_code=404, detail="Result file not found")
+    job = jobs.get(job_id)
+    if not job:
+        raise HTTPException(status_code=404, detail="Job not found")
+    if job.status != JobStatus.DONE:
+        raise HTTPException(status_code=409, detail=f"Job not ready: {job.status}")
+    path = job.job_dir / filename
+    if not path.is_file():
+        raise HTTPException(status_code=404, detail="Result file not found")
+    return FileResponse(path, media_type=allowed[filename])
 
 
 @app.get("/health")

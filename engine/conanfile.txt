@@ -12,6 +12,7 @@ cmake_paths
 [options]
 pdfium:shared=False
 pdf-writer:shared=False
+libtiff:lzma=False
 
 opencv:img_hash=True
 opencv:quality=True

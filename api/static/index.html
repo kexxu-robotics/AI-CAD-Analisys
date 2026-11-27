@@ -1,0 +1,108 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="theme-color" content="#ffffff" />
+    <title>Compare drawings · Kexxu</title>
+    <meta name="description" content="Compare two CAD PDFs, inspect the marked drawing, and review a written change summary." />
+    <link rel="stylesheet" href="/static/style.css" />
+    <script src="/static/app.js" defer></script>
+  </head>
+  <body>
+    <div class="app-shell">
+      <aside class="sidebar" aria-label="Workspace navigation">
+        <div class="sidebar-brand">
+          <span class="brand-symbol" aria-hidden="true"><span></span><span></span></span>
+          <strong>Kexxu</strong>
+        </div>
+        <nav class="sidebar-nav" aria-label="Main navigation">
+          <a class="nav-item selected" href="/" aria-current="page"><span class="nav-icon" aria-hidden="true">▣</span> Compare drawings</a>
+          <a class="nav-item" href="/ask"><span class="nav-icon" aria-hidden="true">◫</span> Ask a drawing</a>
+          <a class="nav-item" href="/docs" target="_blank" rel="noopener"><span class="nav-icon" aria-hidden="true">⌘</span> API reference</a>
+        </nav>
+        <div class="sidebar-foot"><span class="online-dot" aria-hidden="true"></span><span>Local workspace</span></div>
+      </aside>
+
+      <div class="main-column">
+        <header class="topbar">
+          <div class="mobile-brand">Kexxu</div>
+          <span class="topbar-title">CAD comparison</span>
+          <span class="topbar-meta">PDF · Vision</span>
+        </header>
+
+        <main class="main-content">
+          <div class="content-wrap">
+            <header class="welcome">
+              <h1>Compare two drawings</h1>
+              <p>Upload an earlier CAD PDF and its revision. Review the differences directly on the drawing, with an optional written explanation.</p>
+            </header>
+
+            <section class="upload-section" aria-labelledby="upload-heading">
+              <div class="section-title-row"><h2 id="upload-heading">Your files</h2><span>PDF files only</span></div>
+              <div class="upload-grid">
+                <div class="upload-card" id="card-a" data-side="a">
+                  <div class="card-header"><span class="side-label">Before</span><span class="card-hint">Drawing A</span></div>
+                  <div class="drop-zone" id="drop-a" role="button" tabindex="0" aria-label="Choose the earlier PDF">
+                    <input id="file-a" class="visually-hidden" type="file" accept="application/pdf,.pdf" aria-label="Choose the earlier PDF" />
+                    <div class="empty-preview" id="empty-a" aria-hidden="true">
+                      <span class="upload-icon"><span></span></span>
+                      <strong>Drop a PDF here</strong>
+                      <small>or choose a file from your computer</small>
+                    </div>
+                    <iframe id="preview-a" class="pdf-preview" title="Earlier PDF preview" hidden></iframe>
+                  </div>
+                  <div class="card-footer"><div class="file-info"><strong id="name-a">No file selected</strong><span id="size-a">Up to 500 MB</span></div><button class="text-button" id="select-a" type="button">Choose PDF</button></div>
+                </div>
+
+                <div class="upload-card" id="card-b" data-side="b">
+                  <div class="card-header"><span class="side-label">After</span><span class="card-hint">Drawing B</span></div>
+                  <div class="drop-zone" id="drop-b" role="button" tabindex="0" aria-label="Choose the revised PDF">
+                    <input id="file-b" class="visually-hidden" type="file" accept="application/pdf,.pdf" aria-label="Choose the revised PDF" />
+                    <div class="empty-preview" id="empty-b" aria-hidden="true">
+                      <span class="upload-icon"><span></span></span>
+                      <strong>Drop a PDF here</strong>
+                      <small>or choose a file from your computer</small>
+                    </div>
+                    <iframe id="preview-b" class="pdf-preview" title="Revised PDF preview" hidden></iframe>
+                  </div>
+                  <div class="card-footer"><div class="file-info"><strong id="name-b">No file selected</strong><span id="size-b">Up to 500 MB</span></div><button class="text-button" id="select-b" type="button">Choose PDF</button></div>
+                </div>
+              </div>
+
+              <div class="compare-prompt-block">
+                <label for="compare-prompt">Optional AI focus</label>
+                <textarea id="compare-prompt" rows="2" maxlength="500" placeholder="For example: Focus on hole diameters and slot dimensions."></textarea>
+                <small>Guide the written explanation. All detected visual changes will still be shown.</small>
+              </div>
+              <div class="action-row">
+                <label class="explain-option" for="explain"><input id="explain" type="checkbox" checked /><span class="toggle-track" aria-hidden="true"></span><span class="option-copy"><strong>Explain changes with AI</strong><small id="explain-hint">Describe each marked difference in plain English.</small></span></label>
+                <button class="primary-button" id="compare" type="button" disabled><span id="compare-label">Compare PDFs</span></button>
+              </div>
+              <p class="status-line" id="status-line" role="status" aria-live="polite"><span class="status-dot" aria-hidden="true"></span><span id="status-text">Choose both PDFs to get started.</span></p>
+            </section>
+
+            <section class="live-section" id="compare-live" aria-labelledby="compare-live-heading" hidden>
+              <div class="live-heading"><div><p class="overline">LIVE MODEL OUTPUT</p><h2 id="compare-live-heading">Analyzing visual changes</h2><p id="compare-live-count">Preparing the image pairs...</p></div><span class="live-indicator">Streaming</span></div>
+              <div class="live-grid">
+                <div class="live-image-shell"><img id="compare-live-image" alt="Before and after crop currently being analyzed by the vision model" hidden /><p id="compare-live-image-note">Detecting changed regions...</p></div>
+                <div class="live-text-panel"><p class="overline">CURRENT REGION</p><div class="live-field"><strong>Before</strong><p id="compare-live-before">Waiting for model output...</p></div><div class="live-field"><strong>After</strong><p id="compare-live-after">Waiting for model output...</p></div><div class="live-field"><strong>Change</strong><p id="compare-live-change">Waiting for model output...</p></div><p class="live-token-count" id="compare-live-tokens"></p></div>
+              </div>
+              <div class="live-completed"><strong>Completed regions</strong><ol id="compare-live-completed"></ol></div>
+            </section>
+
+            <section class="results" id="results" aria-labelledby="results-heading" hidden>
+              <div class="results-header"><div><p class="overline">RESULT</p><h2 id="results-heading">Comparison ready</h2><p>The red outlines in the PDF mark visual differences.</p></div><div class="result-actions"><span class="result-badge" id="result-badge">Ready</span><a class="download-button" id="download" href="#" download="comparison-results.zip">Download ZIP</a></div></div>
+              <div class="result-grid">
+                <div class="result-viewer"><div class="viewer-toolbar"><div class="viewer-tabs" role="group" aria-label="PDF view"><button type="button" class="viewer-tab active" data-view="comparison" aria-pressed="true">Marked PDF</button><button type="button" class="viewer-tab" data-view="a" aria-pressed="false">Before</button><button type="button" class="viewer-tab" data-view="b" aria-pressed="false">After</button></div><a id="open-pdf" href="#" target="_blank" rel="noopener">Open PDF</a></div><iframe id="result-pdf" title="Marked comparison PDF" class="result-pdf"></iframe></div>
+                <aside class="report-panel" aria-labelledby="report-heading"><div class="report-head"><span class="report-symbol" aria-hidden="true">✦</span><div><p class="overline">ANALYSIS</p><h3 id="report-heading">What changed</h3></div></div><div id="report-content" class="report-content"><p>The written summary will appear here when the comparison is complete.</p></div></aside>
+              </div>
+            </section>
+
+            <footer class="page-footer">Review important changes against the source drawings before making a decision.</footer>
+          </div>
+        </main>
+      </div>
+    </div>
+  </body>
+</html>

@@ -16,6 +16,14 @@ class Settings(BaseSettings):
     
     CORS_ORIGINS: str | List[str]
 
+    VLM_BASE_URL: str = ""
+    VLM_MODEL: str = ""
+    VLM_API_KEY: str = ""
+    VLM_TIMEOUT_SECONDS: int = 120
+    VLM_MAX_REGIONS: int = 50
+    VLM_STREAM: bool = False
+    ASK_MAX_FILE_SIZE_MB: int = 20
+
     model_config = SettingsConfigDict(
         env_file=".env",
         env_file_encoding="utf-8",

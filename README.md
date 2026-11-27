@@ -1,0 +1,52 @@
+# AI CAD Analysis
+
+A local web application for reviewing changes between two CAD-exported PDFs and asking a question about one drawing. A C++23 engine detects visual differences and produces marked PDFs. An optional vision model adds English explanations through an OpenAI-compatible Chat Completions API. The browser displays the PDF image and partial model text while streaming.
+
+## Quick start
+
+Install Docker with Compose. From the repository root:
+
+```bash
+cp .env.example .env
+docker compose up --build -d
+curl http://localhost:8000/health
+```
+
+On PowerShell, use `Copy-Item .env.example .env` and `curl.exe` instead. Open [Compare](http://localhost:8000/) or [Ask](http://localhost:8000/ask). API documentation is at [localhost:8000/docs](http://localhost:8000/docs). Stop the service with `docker compose down`.
+
+Visual comparison works without a model. To enable AI explanations and Ask, edit `.env`:
+
+```dotenv
+VLM_BASE_URL=http://your-model-host:8001/v1
+VLM_MODEL=your-vision-model-id
+VLM_API_KEY=your-key-if-required
+VLM_STREAM=true
+```
+
+The model server must be reachable **from the Docker container**, accept image input through `/chat/completions`, and return text in the OpenAI-compatible response format. Restart the service after changing `.env`: `docker compose up -d --force-recreate`. Never commit `.env` or customer drawings.
+
+## Run the included examples
+
+[`examples/plate_A.pdf`](examples/plate_A.pdf) and [`examples/plate_B.pdf`](examples/plate_B.pdf) are independent vector PDF exports of two DXF revisions of a mounting plate. Revision B changes the H4 hole from **12 to 16 mm** and the central slot from **40 × 14 to 50 × 14 mm**. The PDFs are ready to upload in the UI.
+
+With the service running, these commands submit the same files over HTTP and save the outputs under `examples/output/`:
+
+```bash
+python examples/run_demo.py --mode compare       # Visual PDF diff; no model needed
+python examples/run_demo.py --mode compare --ai  # Adds a vision-model report
+python examples/run_demo.py --mode ask           # Asks about H4 in plate_B.pdf
+```
+
+The AI commands require the model settings above. The script calls the running API, polls the job, and downloads its actual outputs; it contains no mock responses. See [example details](examples/README.md) for the expected files and how to regenerate the PDFs from DXF.
+
+The [recorded live-model demo](docs/demo/README.md) shows these same PDFs in the UI, including partial text arriving beside the drawing. It records an observed run, not a fixed response built into the application.
+
+## Processing and outputs
+
+**Compare** accepts two PDFs at `POST /process`. Poll `/status/{job_id}` and download `/result/{job_id}`. The ZIP contains `comparison.pdf`, `output_a.pdf`, and `output_b.pdf`; with `explain=true`, it also contains `changes.md`. The optional `prompt` field guides the written explanation while the visual engine still detects every change. Each detected region is rendered as an A/B crop for the model. During streaming, `/status/{job_id}` exposes partial fields and `/analysis/{job_id}/region/{index}.png` serves the current crop. Downloading the ZIP removes the temporary job.
+
+**Ask** accepts one single-page PDF (up to 20 MB) and a question at `POST /ask`. Poll `/ask/status/{job_id}`; fetch `marked.pdf`, `evidence.png`, and `answer.json` from `/ask/file/{job_id}/{filename}`. The model receives a rendered page and searchable text when present. Its reported location helps mark an approximate evidence area. The model generates text, not a new CAD file or image. Confirm critical measurements against the original drawing.
+
+## Development
+
+`api/src/` holds FastAPI routes, configuration, and vision-model integration. `api/static/` contains the English UI. `engine/src/` contains the native comparator; `engine/CMakeLists.txt`, `engine/conanfile.txt`, and `engine/conan_profiles/` define its build. `tests/` contains Python `unittest` checks. Run `python -m unittest discover -s tests -v` after installing `api/requirements.txt`; rebuild the Docker image after native changes. Unit tests use controlled responses, while the included demo script uses the configured live API.

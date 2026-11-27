@@ -13,6 +13,9 @@
 #include <cstdio>
 #include <print>
 #include <algorithm>
+#include <filesystem>
+#include <fstream>
+#include <utility>
 
 struct Config {
     int    dpi              = 150;
@@ -203,7 +206,23 @@ bool alignPages(const cv::Mat& ref, cv::Mat& target) {
     cv::Mat H = cv::findHomography(pts2, pts1, cv::RANSAC, 5.0);
     if (H.empty()) return false;
 
-    cv::warpPerspective(target, target, H, ref.size());
+    cv::Mat warped, warpedGray, rawDiff, warpedDiff;
+    cv::warpPerspective(target, warped, H, ref.size());
+    cv::cvtColor(warped, warpedGray, cv::COLOR_BGR2GRAY);
+    cv::absdiff(g1, g2, rawDiff);
+    cv::absdiff(g1, warpedGray, warpedDiff);
+    cv::threshold(rawDiff, rawDiff, 32, 255, cv::THRESH_BINARY);
+    cv::threshold(warpedDiff, warpedDiff, 32, 255, cv::THRESH_BINARY);
+    int rawMismatch = cv::countNonZero(rawDiff);
+    int warpedMismatch = cv::countNonZero(warpedDiff);
+    if (warpedMismatch >= rawMismatch * 0.95) {
+        std::print("  [align] Keeping original raster ({} vs {} mismatched pixels)\n",
+                   rawMismatch, warpedMismatch);
+        return false;
+    }
+    std::print("  [align] Applying registration ({} -> {} mismatched pixels)\n",
+               rawMismatch, warpedMismatch);
+    target = std::move(warped);
     return true;
 }
 
@@ -225,7 +244,10 @@ std::vector<cv::Rect> mergeRects(const std::vector<cv::Rect>& rects, cv::Size im
     return merged;
 }
 
-cv::Mat comparePages(const cv::Mat& imgA, const cv::Mat& imgB) {
+cv::Mat comparePages(const cv::Mat& imgA, const cv::Mat& imgB,
+                     std::vector<cv::Rect>* regions = nullptr,
+                     cv::Mat* alignedB = nullptr,
+                     bool* wholePage = nullptr) {
     cv::Mat a = imgA.clone();
     cv::Mat b = imgB.clone();
 
@@ -252,10 +274,14 @@ cv::Mat comparePages(const cv::Mat& imgA, const cv::Mat& imgB) {
     if (diffAspect || globalSsim < CFG.globalSsimMin) {
         std::print("  [diff] Very different pages - marking everything\n");
         draw_cloud_rect(result, cv::Rect(8, 8, result.cols-16, result.rows-16), {0,0,255}, 3);
+        if (regions) regions->push_back({0, 0, a.cols, a.rows});
+        if (alignedB) *alignedB = b;
+        if (wholePage) *wholePage = true;
         return result;
     }
 
     alignPages(a, b);
+    if (alignedB) *alignedB = b;
 
     cv::Mat gray1, gray2;
     cv::cvtColor(a, gray1, cv::COLOR_BGR2GRAY);
@@ -283,11 +309,85 @@ cv::Mat comparePages(const cv::Mat& imgA, const cv::Mat& imgB) {
         if (r.area() >= CFG.minArea) rects.push_back(r);
     }
 
-    for (const auto& r : mergeRects(rects, a.size()))
+    auto merged = mergeRects(rects, a.size());
+    for (const auto& r : merged)
         draw_cloud_rect(result, r);
+    if (regions) *regions = std::move(merged);
 
     std::print("  [diff] {} difference(s)\n", rects.size());
     return result;
+}
+
+struct DiffRegion {
+    int pageA, pageB, outputPage;
+    std::string kind, pairImage;
+    cv::Rect box;
+};
+
+cv::Mat cropRegion(const cv::Mat& image, const cv::Rect& box, bool wholePage,
+                   cv::Rect* focusBox = nullptr) {
+    cv::Rect bounds(0, 0, image.cols, image.rows);
+    cv::Rect crop = bounds;
+    if (!wholePage) {
+        constexpr int margin = 240;
+        crop = cv::Rect(box.x - margin, box.y - margin,
+                        box.width + 2*margin, box.height + 2*margin) & bounds;
+    }
+    if (crop.empty()) return {};
+    cv::Mat pixels = image(crop).clone();
+    double scale = 1.0;
+    if (std::max(pixels.cols, pixels.rows) > 1024) {
+        scale = 1024.0 / std::max(pixels.cols, pixels.rows);
+        cv::resize(pixels, pixels, {}, scale, scale, cv::INTER_AREA);
+    }
+    if (focusBox && !wholePage) {
+        cv::Rect focus = box & crop;
+        *focusBox = cv::Rect(
+            cvRound((focus.x - crop.x) * scale),
+            cvRound((focus.y - crop.y) * scale),
+            std::max(1, cvRound(focus.width * scale)),
+            std::max(1, cvRound(focus.height * scale)));
+    }
+    return pixels;
+}
+
+bool writeRegionPair(const std::filesystem::path& path, const cv::Mat& before,
+                     const cv::Mat& after, const cv::Rect& box, bool wholePage) {
+    cv::Rect focusA, focusB;
+    cv::Mat a = cropRegion(before, box, wholePage, &focusA);
+    cv::Mat b = cropRegion(after, box, wholePage, &focusB);
+    if (a.empty() || b.empty()) return false;
+    if (!wholePage) {
+        cv::rectangle(a, focusA, {255, 0, 0}, 2);
+        cv::rectangle(b, focusB, {255, 0, 0}, 2);
+    }
+    constexpr int header = 48, gap = 12;
+    cv::Mat pair(std::max(a.rows, b.rows) + header, a.cols + gap + b.cols,
+                 CV_8UC3, cv::Scalar(255, 255, 255));
+    a.copyTo(pair(cv::Rect(0, header, a.cols, a.rows)));
+    b.copyTo(pair(cv::Rect(a.cols + gap, header, b.cols, b.rows)));
+    cv::putText(pair, "A / BEFORE", {8, 33}, cv::FONT_HERSHEY_SIMPLEX,
+                0.85, {0, 0, 0}, 2, cv::LINE_AA);
+    cv::putText(pair, "B / AFTER", {a.cols + gap + 8, 33}, cv::FONT_HERSHEY_SIMPLEX,
+                0.85, {0, 0, 0}, 2, cv::LINE_AA);
+    return cv::imwrite(path.string(), pair);
+}
+
+bool writeRegionManifest(const std::string& path, const std::vector<DiffRegion>& regions) {
+    std::ofstream file(path);
+    if (!file) return false;
+    file << "{\"regions\":[";
+    for (size_t i = 0; i < regions.size(); ++i) {
+        const auto& r = regions[i];
+        if (i) file << ',';
+        file << "{\"page_a\":" << r.pageA << ",\"page_b\":" << r.pageB
+             << ",\"output_page\":" << r.outputPage << ",\"kind\":\"" << r.kind
+             << "\",\"x\":" << r.box.x << ",\"y\":" << r.box.y
+             << ",\"width\":" << r.box.width << ",\"height\":" << r.box.height
+             << ",\"pair_image\":\"" << r.pairImage << "\"}";
+    }
+    file << "]}\n";
+    return file.good();
 }
 
 bool writePDF(const std::string& path, const std::vector<OutPage>& pages) {
@@ -329,6 +429,7 @@ int main(int argc, char* argv[]) {
     const std::string out_comparison = (argc > 3) ? argv[3] : "comparison.pdf";
     const std::string out_a          = (argc > 4) ? argv[4] : "output_a.pdf";
     const std::string out_b          = (argc > 5) ? argv[5] : "output_b.pdf";
+    const std::string out_regions    = (argc > 6) ? argv[6] : "";
 
     pdf_reader::PDFReader reader1, reader2;
     if (!reader1.load(pdf1_path)) { std::print("Error: {}\n", pdf1_path); return 1; }
@@ -372,15 +473,40 @@ int main(int argc, char* argv[]) {
     }
 
     std::vector<OutPage> pagesComparison, pagesOutA, pagesOutB;
+    std::vector<DiffRegion> regions;
+    std::filesystem::path regionDir;
+    if (!out_regions.empty()) {
+        regionDir = std::filesystem::path(out_regions).parent_path() / "regions";
+        std::filesystem::create_directories(regionDir);
+    }
 
     for (const auto& [ia, ib, score] : pairs) {
+        int outputPage = static_cast<int>(pagesComparison.size()) + 1;
         if (ia >= 0 && ib >= 0) {
             pdf_reader::PageSize psA = reader1.getPageSize(ia);
             pdf_reader::PageSize psB = reader2.getPageSize(ib);
 
-            pagesComparison.push_back({comparePages(pagesA[ia], pagesB[ib]), psB.width, psB.height});
+            std::vector<cv::Rect> pageRegions;
+            cv::Mat alignedB;
+            bool wholePage = false;
+            pagesComparison.push_back({comparePages(pagesA[ia], pagesB[ib],
+                out_regions.empty() ? nullptr : &pageRegions,
+                out_regions.empty() ? nullptr : &alignedB,
+                out_regions.empty() ? nullptr : &wholePage), psB.width, psB.height});
             pagesOutA.push_back({pagesA[ia].clone(), psA.width, psA.height});
             pagesOutB.push_back({pagesB[ib].clone(), psB.width, psB.height});
+
+            for (const auto& box : pageRegions) {
+                std::string name = std::to_string(regions.size() + 1);
+                std::string pairImage = "regions/" + name + "_pair.png";
+                if (!writeRegionPair(regionDir / (name + "_pair.png"), pagesA[ia],
+                                     alignedB, box, wholePage)) {
+                    std::print("Error writing region images\n");
+                    return 1;
+                }
+                regions.push_back({ia + 1, ib + 1, outputPage,
+                    wholePage ? "changed_page" : "changed_region", pairImage, box});
+            }
 
         } else if (ib >= 0) {
             pdf_reader::PageSize psB = reader2.getPageSize(ib);
@@ -393,6 +519,8 @@ int main(int argc, char* argv[]) {
             pagesComparison.push_back({comp, psB.width, psB.height});
             pagesOutA.push_back({make_notice_page(w, h, "THIS PAGE DOES NOT EXIST HERE", {0,128,0}), psB.width, psB.height});
             pagesOutB.push_back({pagesB[ib].clone(), psB.width, psB.height});
+            if (!out_regions.empty()) regions.push_back({0, ib + 1, outputPage,
+                "added_page", "", {0, 0, w, h}});
 
         } else {
             pdf_reader::PageSize psA = reader1.getPageSize(ia);
@@ -404,6 +532,8 @@ int main(int argc, char* argv[]) {
             pagesComparison.push_back({removed, psA.width, psA.height});
             pagesOutA.push_back({pagesA[ia].clone(), psA.width, psA.height});
             pagesOutB.push_back({make_notice_page(w, h, "THIS PAGE DOES NOT EXIST HERE", {0,0,200}), psA.width, psA.height});
+            if (!out_regions.empty()) regions.push_back({ia + 1, 0, outputPage,
+                "removed_page", "", {0, 0, w, h}});
         }
     }
 
@@ -415,6 +545,11 @@ int main(int argc, char* argv[]) {
 
     std::print("\n--- Generating {} ---\n", out_b);
     if (!writePDF(out_b, pagesOutB))       { std::print("Error\n"); return 1; }
+
+    if (!out_regions.empty() && !writeRegionManifest(out_regions, regions)) {
+        std::print("Error writing region metadata\n");
+        return 1;
+    }
 
     std::print("\nCompleted successfully:\n  {}\n  {}\n  {}\n", out_comparison, out_a, out_b);
     return 0;
