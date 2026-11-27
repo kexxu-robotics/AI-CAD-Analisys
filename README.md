@@ -2,6 +2,20 @@
 
 A local web application for reviewing changes between two CAD-exported PDFs and asking a question about one drawing. A C++23 engine detects visual differences and produces marked PDFs. An optional vision model adds English explanations through an OpenAI-compatible Chat Completions API. The browser displays the PDF image and partial model text while streaming.
 
+## Live demo
+
+These animations show a recorded run against the configured remote vision model. Click either preview to watch the full video.
+
+### Ask a drawing
+
+[![Ask demo: model answer arriving beside the CAD drawing](docs/demo/ask-preview.gif)](docs/demo/ask-dynamic.mp4)
+
+### Compare drawings
+
+[![Compare demo: model explanation arriving beside before and after CAD crops](docs/demo/compare-preview.gif)](docs/demo/compare-dynamic.mp4)
+
+[Run details and the model's returned text](docs/demo/README.md)
+
 ## Quick start
 
 Install Docker with Compose. From the repository root:

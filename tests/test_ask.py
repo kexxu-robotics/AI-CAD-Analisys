@@ -1,6 +1,8 @@
 import asyncio
 import io
 import json
+import os
+import sys
 import tempfile
 import unittest
 from pathlib import Path
@@ -8,6 +10,10 @@ from unittest.mock import patch
 
 import pymupdf
 from fastapi import HTTPException, UploadFile
+
+os.environ.setdefault("BINARY_PATH", sys.executable)
+os.environ.setdefault("TMP_DIR", "tmp")
+os.environ.setdefault("CORS_ORIGINS", "*")
 
 from api.src import ask
 
