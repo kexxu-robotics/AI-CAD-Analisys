@@ -28,6 +28,8 @@ curl http://localhost:8000/health
 
 On PowerShell, use `Copy-Item .env.example .env` and `curl.exe` instead. Open [Compare](http://localhost:8000/) or [Ask](http://localhost:8000/ask). API documentation is at [localhost:8000/docs](http://localhost:8000/docs). Stop the service with `docker compose down`.
 
+On Macs with Apple Silicon, Compose builds and runs the current `linux/amd64` image through Docker's architecture emulation because the Conan profile is fixed to x86_64. The first build may take longer. The same commands work on Intel Macs. If port 8000 is already in use, change the host side of `8000:8000` in `docker-compose.yml`.
+
 Visual comparison works without a model. To enable AI explanations and Ask, edit `.env`:
 
 ```dotenv
