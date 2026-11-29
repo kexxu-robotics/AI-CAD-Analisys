@@ -6,7 +6,7 @@
 
 ## Build and Development
 
-Copy `.env.example` to `.env`, then run `docker compose up --build -d` from this directory. Check `curl http://localhost:8000/health`, browse `http://localhost:8000/`, and stop with `docker compose down`. Rebuild after changes to native code or dependencies. Run `python examples/run_demo.py --mode compare` to exercise the visual path without a model; add `--ai` or use `--mode ask` only when a vision API is configured.
+Run `docker compose up --build -d` from this directory; visual comparison needs no `.env`. Check `curl http://localhost:8000/health`, browse `http://localhost:8000/`, and stop with `docker compose down`. Copy `.env.example` to `.env` when configuring a vision API. Rebuild after changes to native code or dependencies. Run `python examples/run_demo.py --mode compare` to exercise the visual path without a model; add `--ai` or use `--mode ask` only when a vision API is configured.
 
 ## Code Style
 

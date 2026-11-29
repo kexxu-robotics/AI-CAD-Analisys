@@ -4,8 +4,8 @@ from pydantic import field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 class Settings(BaseSettings):
-    BINARY_PATH: Path
-    TMP_DIR: Path
+    BINARY_PATH: Path = Path("/app/engine_bin")
+    TMP_DIR: Path = Path("tmp")
     
     LOG_LEVEL: str = "INFO"
     
@@ -14,7 +14,7 @@ class Settings(BaseSettings):
     CHUNK_SIZE_MB: int = 1
     MAX_CONCURRENT_JOBS: int = 3
     
-    CORS_ORIGINS: str | List[str]
+    CORS_ORIGINS: str | List[str] = "*"
 
     VLM_BASE_URL: str = ""
     VLM_MODEL: str = ""

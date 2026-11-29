@@ -18,19 +18,20 @@ These animations show a recorded run against the configured remote vision model.
 
 ## Quick start
 
-Install Docker with Compose. From the repository root:
+With Docker Desktop running:
 
 ```bash
-cp .env.example .env
+git clone https://github.com/kexxu-robotics/AI-CAD-Analisys.git
+cd AI-CAD-Analisys
 docker compose up --build -d
 curl http://localhost:8000/health
 ```
 
-On PowerShell, use `Copy-Item .env.example .env` and `curl.exe` instead. Open [Compare](http://localhost:8000/) or [Ask](http://localhost:8000/ask). API documentation is at [localhost:8000/docs](http://localhost:8000/docs). Stop the service with `docker compose down`.
+On PowerShell, use `curl.exe` instead of `curl`. Open [Compare](http://localhost:8000/) and upload the included PDFs from `examples/`. API documentation is at [localhost:8000/docs](http://localhost:8000/docs). Stop the service with `docker compose down`. No `.env` is needed for visual comparison.
 
 On Macs with Apple Silicon, Compose builds and runs the current `linux/amd64` image through Docker's architecture emulation because the Conan profile is fixed to x86_64. The first build may take longer. The same commands work on Intel Macs. If port 8000 is already in use, change the host side of `8000:8000` in `docker-compose.yml`.
 
-Visual comparison works without a model. To enable AI explanations and Ask, edit `.env`:
+To enable AI explanations and Ask, copy `.env.example` to `.env` (`cp .env.example .env` on macOS; `Copy-Item .env.example .env` on PowerShell) and set the model connection:
 
 ```dotenv
 VLM_BASE_URL=http://your-model-host:8001/v1
