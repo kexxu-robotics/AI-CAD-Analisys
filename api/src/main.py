@@ -54,6 +54,7 @@ class Job:
     error_detail: str = ""
     explain: bool = False
     explanation_status: str = "not_requested"
+    explanation_error: str = ""
     focus_prompt: str = ""
     current_region: int = 0
     region_count: int = 0
@@ -209,12 +210,16 @@ async def run_job(job: Job, input1: Path, input2: Path):
                     elif kind == "region_done":
                         job.completed_regions.append({"index": event["index"],
                                                       "summary": event["summary"]})
+                    elif kind == "model_error":
+                        job.explanation_error = event["message"]
+                        job.progress = "AI unavailable; preparing visual results..."
                 report, job.explanation_status = await build_explanation(
                     region_manifest, settings, job.focus_prompt, on_explanation_progress)
             except Exception:
                 logger.exception("[%s] Explanation failed", job.job_id)
                 report = "# Changes\n\nThe explanation could not be generated. Review the marked comparison PDF.\n"
                 job.explanation_status = "unavailable"
+                job.explanation_error = "The AI explanation failed. The marked PDF is still available."
             await asyncio.to_thread(explanation_path.write_text, report, encoding="utf-8")
 
         job.progress = "Compressing results…"
@@ -293,6 +298,7 @@ async def get_status(job_id: str):
             "completed": job.completed_regions,
         }} if job.explain else {}),
         **({"explanation_status": job.explanation_status} if job.explain else {}),
+        **({"explanation_error": job.explanation_error} if job.explanation_error else {}),
         **({"error": job.error_detail} if job.status == JobStatus.ERROR else {}),
     }
 

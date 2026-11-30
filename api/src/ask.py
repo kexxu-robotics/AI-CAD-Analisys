@@ -17,6 +17,7 @@ from fastapi.responses import FileResponse
 from pydantic import BaseModel, ValidationError
 
 from .config import settings
+from .model_errors import model_error_message
 from .vlm import _direct_connection, _image_content, _read_stream, partial_json_string
 
 logger = logging.getLogger("pdf_comparator.ask")
@@ -209,12 +210,14 @@ def _prepare_evidence(source: Path, answer: ModelAnswer, destination: Path, mark
 async def _run_ask_job(job: AskJob) -> None:
     source = job.directory / "source.pdf"
     image = job.directory / "page.png"
+    phase = "render"
     try:
         job.status = "processing"
         job.progress = "Rendering the drawing..."
         searchable_text = await asyncio.to_thread(_render_for_model, source, image)
         job.page_ready = True
         job.progress = "Asking the vision model..."
+        phase = "model"
         def on_chunk(content: str) -> None:
             job.streamed_characters = len(content)
             job.live_answer = partial_json_string(content, "answer")
@@ -222,6 +225,7 @@ async def _run_ask_job(job: AskJob) -> None:
         answer = await asyncio.to_thread(_ask_model, image, job.question, searchable_text,
                                          on_chunk)
         job.progress = "Preparing visual evidence..."
+        phase = "evidence"
         basis = await asyncio.to_thread(_prepare_evidence, source, answer,
                                         job.directory / "evidence.png", job.directory / "marked.pdf")
         job.result = {
@@ -236,10 +240,13 @@ async def _run_ask_job(job: AskJob) -> None:
         (job.directory / "answer.json").write_text(json.dumps(job.result, ensure_ascii=False, indent=2), encoding="utf-8")
         job.status = "done"
         job.progress = "Done"
-    except Exception:
+    except Exception as error:
         logger.exception("[%s] CAD question failed", job.job_id)
         job.status = "error"
-        job.error = "The vision analysis could not be completed."
+        job.progress = "Failed"
+        job.error = model_error_message(error) if phase == "model" else (
+            "Could not render this drawing." if phase == "render" else
+            "The answer was received, but visual evidence could not be prepared.")
 
 
 async def _expire_job(job_id: str) -> None:

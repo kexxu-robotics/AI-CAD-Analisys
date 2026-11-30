@@ -6,6 +6,7 @@ import sys
 import tempfile
 import unittest
 from pathlib import Path
+from urllib.error import HTTPError
 from unittest.mock import patch
 
 import pymupdf
@@ -28,6 +29,20 @@ def sample_pdf(path: Path, pages: int = 1) -> None:
 
 
 class AskTests(unittest.TestCase):
+    def test_failed_model_deploy_returns_actionable_error(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            directory = Path(temporary)
+            sample_pdf(directory / "source.pdf")
+            job = ask.AskJob("offline-model", directory, "What is the H4 diameter?")
+            failure = HTTPError("http://test/v1/chat/completions", 422, "Unprocessable", {},
+                                io.BytesIO(b'{"detail":"model is not running right now (failed)"}'))
+            with patch.object(ask, "_ask_model", side_effect=failure):
+                asyncio.run(ask._run_ask_job(job))
+            self.assertEqual(job.status, "error")
+            self.assertEqual(job.progress, "Failed")
+            self.assertIn("vision model is offline", job.error)
+            self.assertFalse((directory / "answer.json").exists())
+
     def test_job_marks_searchable_evidence_and_saves_answer(self):
         with tempfile.TemporaryDirectory() as temporary:
             directory = Path(temporary)

@@ -249,9 +249,12 @@ async function showResults(jobId, status, explanationRequested) {
   byId("results").hidden = false;
   byId("compare-live").hidden = true;
   byId("results").scrollIntoView({ behavior: "smooth", block: "start" });
-  setStatus(explanationRequested && explanationStatus !== "ready"
-    ? "The PDF is ready. Some explanations could not be generated."
-    : "Comparison complete. Review the marked PDF and summary below.");
+  setStatus(status.explanation_error
+    ? `The marked PDF is ready. ${status.explanation_error}`
+    : explanationRequested && explanationStatus !== "ready"
+      ? "The PDF is ready. Some explanations could not be generated."
+      : "Comparison complete. Review the marked PDF and summary below.",
+  status.explanation_error ? "error" : "idle");
 }
 
 async function compare() {
@@ -275,7 +278,9 @@ async function compare() {
     const status = await waitForJob(created.job_id);
     await showResults(created.job_id, status, explanationRequested);
   } catch (error) {
+    byId("compare-live").hidden = true;
     setStatus(error.message || "Could not complete the comparison.", "error");
+    byId("status-line").scrollIntoView({ behavior: "smooth", block: "center" });
   } finally {
     busy = false;
     updateControls();

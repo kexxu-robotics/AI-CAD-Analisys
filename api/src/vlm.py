@@ -9,9 +9,12 @@ import re
 from pathlib import Path
 from typing import Callable
 from urllib import request
+from urllib.error import HTTPError, URLError
 from urllib.parse import urlsplit
 
 from pydantic import BaseModel, ValidationError
+
+from .model_errors import ModelStreamError, model_error_message
 
 logger = logging.getLogger("pdf_comparator.vlm")
 
@@ -82,7 +85,7 @@ def _read_stream(response, on_chunk: Callable[[str], None] | None = None) -> dic
             break
         event = json.loads(data)
         if "error" in event:
-            raise ValueError(f"VLM stream error: {event['error']}")
+            raise ModelStreamError(str(event["error"]))
         if not received:
             logger.info("VLM stream is returning events")
             received = True
@@ -203,6 +206,7 @@ async def build_explanation(manifest: Path, settings, focus_prompt: str = "",
     configured = bool(settings.VLM_BASE_URL and settings.VLM_MODEL)
     successes = 0
     failures = 0
+    service_failed = False
     for index, region in enumerate(regions, start=1):
         if on_progress:
             on_progress({"kind": "region_started", "index": index, "total": len(regions),
@@ -253,6 +257,16 @@ async def build_explanation(manifest: Path, settings, focus_prompt: str = "",
                     lines.append(f"- Uncertainty: {result.uncertainty}")
                 summary = result.change or "Change not confirmed."
                 successes += 1
+            except (HTTPError, URLError, TimeoutError, ConnectionError, ModelStreamError) as error:
+                message = model_error_message(error)
+                logger.warning("VLM service failed for output page %s, region %s: %s",
+                               page, index, type(error).__name__)
+                lines.append(message)
+                summary = message
+                failures += 1
+                service_failed = True
+                if on_progress:
+                    on_progress({"kind": "model_error", "message": message})
             except (OSError, ValueError, KeyError, IndexError, ValidationError) as error:
                 logger.warning("VLM explanation failed for output page %s, region %s: %s",
                                page, index, type(error).__name__)
@@ -262,5 +276,10 @@ async def build_explanation(manifest: Path, settings, focus_prompt: str = "",
         if on_progress:
             on_progress({"kind": "region_done", "index": index, "summary": summary})
         lines.append("")
+        if service_failed:
+            if index < len(regions):
+                lines.append("Remaining regions were not sent to the unavailable vision model.")
+                lines.append("")
+            break
     status = "partial" if successes and failures else "unavailable" if failures else "ready"
     return "\n".join(lines) + "\n", status

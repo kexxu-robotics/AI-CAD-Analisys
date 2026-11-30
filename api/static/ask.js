@@ -159,7 +159,9 @@ async function submitQuestion() {
     const result = await waitForJob(created.job_id);
     await showResult(created.job_id, result);
   } catch (error) {
+    byId("ask-live").hidden = true;
     setStatus(error.message || "Could not answer this question.", "error");
+    byId("ask-status-line").scrollIntoView({ behavior: "smooth", block: "center" });
   } finally {
     busy = false;
     updateButton();

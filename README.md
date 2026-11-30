@@ -42,6 +42,8 @@ VLM_STREAM=true
 
 The model server must be reachable **from the Docker container**, accept image input through `/chat/completions`, and return text in the OpenAI-compatible response format. Restart the service after changing `.env`: `docker compose up -d --force-recreate`. Never commit `.env` or customer drawings.
 
+`/ui/config` confirms that model settings are present; it does not check whether the model is currently running. If the model API rejects a request, Ask displays an error instead of continuing to load. Compare stops further AI requests, reports the problem, and still provides the marked visual PDFs. Check `docker compose logs --tail=100 backend` for server-side details.
+
 ## Run the included examples
 
 [`examples/plate_A.pdf`](examples/plate_A.pdf) and [`examples/plate_B.pdf`](examples/plate_B.pdf) are independent vector PDF exports of two DXF revisions of a mounting plate. Revision B changes the H4 hole from **12 to 16 mm** and the central slot from **40 × 14 to 50 × 14 mm**. The PDFs are ready to upload in the UI.

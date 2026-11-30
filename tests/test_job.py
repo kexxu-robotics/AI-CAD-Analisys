@@ -65,6 +65,40 @@ class JobTests(unittest.TestCase):
     def test_focus_prompt_reaches_explanation(self):
         self.run_case(True, "Focus on hole diameters")
 
+    def test_model_failure_keeps_visual_pdf_and_exposes_error(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            job_dir = Path(temporary)
+            job = main.Job(job_id="failed-model", job_dir=job_dir, explain=True)
+
+            async def fake_engine(*command, **kwargs):
+                for output in command[3:6]:
+                    Path(output).write_bytes(b"%PDF-test")
+                return FakeProcess()
+
+            async def fake_explanation(manifest, settings, prompt, on_progress):
+                on_progress({"kind": "model_error", "message": "The vision model is offline."})
+                return "# Changes\n\nThe vision model is offline.\n", "unavailable"
+
+            async def execute_job():
+                main._semaphore = asyncio.Semaphore(1)
+                await main.run_job(job, job_dir / "a.pdf", job_dir / "b.pdf")
+
+            with patch("api.src.main.asyncio.create_subprocess_exec", side_effect=fake_engine), \
+                 patch("api.src.main.build_explanation", side_effect=fake_explanation):
+                asyncio.run(execute_job())
+            self.assertEqual(job.status, main.JobStatus.DONE)
+            self.assertEqual(job.explanation_status, "unavailable")
+            self.assertIn("offline", job.explanation_error)
+            with zipfile.ZipFile(job.zip_path) as result:
+                self.assertIn("comparison.pdf", result.namelist())
+                self.assertIn("changes.md", result.namelist())
+            main.jobs[job.job_id] = job
+            try:
+                status = asyncio.run(main.get_status(job.job_id))
+                self.assertEqual(status["explanation_error"], "The vision model is offline.")
+            finally:
+                main.jobs.pop(job.job_id, None)
+
     def test_prompt_requires_ai_explanation(self):
         with self.assertRaises(HTTPException) as failure:
             asyncio.run(main.process(None, None, False, "Focus on holes"))

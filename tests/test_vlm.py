@@ -5,6 +5,7 @@ import tempfile
 import unittest
 from pathlib import Path
 from types import SimpleNamespace
+from urllib.error import HTTPError
 from unittest.mock import patch
 
 from api.src.vlm import RegionExplanation, _completion, build_explanation, partial_json_string
@@ -18,6 +19,23 @@ REGION = {
 
 
 class VlmTests(unittest.TestCase):
+    def test_service_failure_stops_repeated_region_requests(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            manifest = Path(temporary) / "regions.json"
+            manifest.write_text(json.dumps({"regions": [REGION, REGION]}), encoding="utf-8")
+            settings = SimpleNamespace(VLM_BASE_URL="http://example.test/v1", VLM_MODEL="test",
+                                       VLM_MAX_REGIONS=50)
+            failure = HTTPError("http://test/v1/chat/completions", 422, "Unprocessable", {},
+                                io.BytesIO(b'{"detail":"model is not running right now (failed)"}'))
+            events = []
+            with patch("api.src.vlm._completion", side_effect=failure) as completion:
+                report, status = asyncio.run(build_explanation(manifest, settings, "", events.append))
+            self.assertEqual(completion.call_count, 1)
+            self.assertEqual(status, "unavailable")
+            self.assertIn("vision model is offline", report)
+            self.assertIn("Remaining regions were not sent", report)
+            self.assertEqual([event["kind"] for event in events].count("model_error"), 1)
+
     def test_partial_json_fields_stream_as_text_arrives(self):
         self.assertEqual(partial_json_string('{"answer":"The H4 dia', "answer"), "The H4 dia")
         self.assertEqual(partial_json_string('{"answer":"H4 \\"16\\""}', "answer"), 'H4 "16"')
