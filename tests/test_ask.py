@@ -1,4 +1,5 @@
 import asyncio
+import base64
 import io
 import json
 import os
@@ -18,7 +19,7 @@ os.environ.setdefault("TMP_DIR", "tmp")
 os.environ.setdefault("CORS_ORIGINS", "*")
 
 from api.src import ask
-from api.src.model_errors import model_error_message
+from api.src.model_errors import ModelStreamError, model_error_message
 
 
 def sample_pdf(path: Path, pages: int = 1) -> None:
@@ -31,6 +32,12 @@ def sample_pdf(path: Path, pages: int = 1) -> None:
 
 
 class AskTests(unittest.TestCase):
+    def test_context_limit_error_names_the_real_limit(self):
+        error = ModelStreamError("request (4191 tokens) exceeds the available context size (4096 tokens)")
+        message = model_error_message(error)
+        self.assertIn("4191 requested; 4096 available", message)
+        self.assertIn("cropped drawing", message)
+
     def test_model_413_has_actionable_message(self):
         failure = HTTPError("http://test/v1/chat/completions", 413, "Payload Too Large", {},
                             io.BytesIO(b'{"error":"body too large"}'))
@@ -57,9 +64,10 @@ class AskTests(unittest.TestCase):
             job = ask.AskJob("test-job", directory, "What is the H4 diameter?")
             answer = ask.ModelAnswer(answer="The H4 diameter is 16 mm.", evidence="H4 DIA 16",
                                      location="top_right", uncertainty="")
-            def fake_model(image, question, searchable_text, on_chunk, on_activity):
+            def fake_model(image, question, searchable_text, on_chunk, on_activity, on_context_retry):
                 on_activity(4)
                 on_chunk('{"answer":"The H4 diameter is 16 mm.","evidence":"H4 DIA 16"}')
+                on_context_retry()
                 return answer
 
             with patch.object(ask, "_ask_model", side_effect=fake_model) as model:
@@ -69,6 +77,7 @@ class AskTests(unittest.TestCase):
             self.assertEqual(job.live_answer, "The H4 diameter is 16 mm.")
             self.assertEqual(job.live_evidence, "H4 DIA 16")
             self.assertEqual(job.stream_events, 4)
+            self.assertTrue(job.result["image_reduced_for_context"])
             self.assertEqual(job.result["evidence_basis"], "searchable_text")
             self.assertEqual(json.loads((directory / "answer.json").read_text())["page"], 1)
             self.assertTrue((directory / "evidence.png").stat().st_size > 0)
@@ -190,6 +199,36 @@ class AskTests(unittest.TestCase):
             self.assertEqual(sent["model"], "test-model")
             self.assertIn("What is the H4 diameter?", sent["messages"][1]["content"][0]["text"])
             self.assertEqual(sent["messages"][1]["content"][1]["type"], "image_url")
+
+    def test_context_limit_retries_once_with_smaller_image(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            image = Path(temporary) / "page.png"
+            document = pymupdf.open()
+            page = document.new_page(width=600, height=400)
+            for x in range(20, 580, 15):
+                page.draw_line((x, 20), (x, 380), color=(0, 0, 0))
+            page.get_pixmap(alpha=False).save(image)
+            document.close()
+            error_event = b'data: {"error":{"message":"request (4191 tokens) exceeds the available context size (4096 tokens)"}}\n\n'
+            answer = json.dumps({"answer": "16 mm", "evidence": "H4 DIA 16",
+                                 "location": "top_right", "uncertainty": ""})
+            success_event = b'data: ' + json.dumps({"choices": [{"delta": {"content": answer},
+                                                              "finish_reason": "stop"}]}).encode() + b'\n\n'
+            retries = []
+            with patch.object(ask.settings, "VLM_BASE_URL", "http://test/v1"), \
+                 patch.object(ask.settings, "VLM_MODEL", "test-model"), \
+                 patch.object(ask.settings, "VLM_STREAM", True), \
+                 patch.object(ask.request, "build_opener") as build_opener:
+                open_url = build_opener.return_value.open
+                open_url.side_effect = [io.BytesIO(error_event), io.BytesIO(success_event)]
+                result = ask._ask_model(image, "What is H4?", "", on_context_retry=lambda: retries.append(True))
+            self.assertEqual(result.answer, "16 mm")
+            self.assertEqual(retries, [True])
+            self.assertEqual(open_url.call_count, 2)
+            requests = [json.loads(call.args[0].data) for call in open_url.call_args_list]
+            images = [item["messages"][1]["content"][1]["image_url"]["url"].split(",", 1)[1]
+                      for item in requests]
+            self.assertLess(len(base64.b64decode(images[1])), len(base64.b64decode(images[0])))
 
 
 if __name__ == "__main__":

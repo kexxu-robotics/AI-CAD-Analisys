@@ -1,5 +1,6 @@
 """User-facing messages for failures from an OpenAI-compatible vision API."""
 
+import re
 from urllib.error import HTTPError, URLError
 
 
@@ -9,6 +10,18 @@ class ModelStreamError(RuntimeError):
 
 class ModelRequestTooLarge(ValueError):
     """The request cannot fit the configured body limit after image reduction."""
+
+
+def is_context_limit_error(error: str | Exception) -> bool:
+    return "exceeds the available context size" in str(error).lower()
+
+
+def _context_limit_message(detail: str) -> str:
+    match = re.search(r"request \((\d+) tokens\) exceeds the available context size \((\d+) tokens\)",
+                      detail, re.IGNORECASE)
+    amount = f" ({match.group(1)} requested; {match.group(2)} available)" if match else ""
+    return ("This drawing exceeds the vision model's context window" + amount + ". "
+            "Try a cropped drawing or ask about a smaller area. A larger model context also resolves this limit.")
 
 
 def model_error_message(error: Exception) -> str:
@@ -21,6 +34,8 @@ def model_error_message(error: Exception) -> str:
             return "The vision model rejected the configured API key. Contact the server administrator."
         if error.code == 413:
             return "The vision model rejected the request size. Ask the server administrator to check its image and body limits."
+        if is_context_limit_error(detail):
+            return _context_limit_message(detail)
         if "not running" in detail or "redeploy" in detail:
             return offline
         if error.code == 429:
@@ -29,6 +44,8 @@ def model_error_message(error: Exception) -> str:
             return "The vision model rejected this request. Contact the server administrator if it continues."
         return "The vision model service returned an error. Please try again shortly."
     if isinstance(error, ModelStreamError):
+        if is_context_limit_error(error):
+            return _context_limit_message(str(error))
         if "not running" in str(error).lower() or "redeploy" in str(error).lower():
             return offline
         return "The vision model stopped while streaming. Please try again shortly."

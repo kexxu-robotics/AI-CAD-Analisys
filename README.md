@@ -44,6 +44,8 @@ The model server must be reachable **from the Docker container**, accept image i
 
 Model requests are capped at 32 MB by default (`VLM_MAX_BODY_MB`). Ask and Compare preserve the PNG image as generated when the full request fits; if it exceeds the limit, they reduce its dimensions while preserving aspect ratio before sending it. The model server may impose a smaller limit.
 
+A model with a short context window may reject a dense drawing even when the request is under 32 MB. If Ask receives a context-limit error, it retries once with a smaller image and flags the reduced resolution in the answer. If the retry still exceeds the model context, the UI reports the token limit and recommends a cropped drawing or a larger server-side context window.
+
 `/ui/config` confirms that model settings are present; it does not check whether the model is currently running. If the model API rejects a request, Ask displays an error instead of continuing to load. Compare stops further AI requests, reports the problem, and still provides the marked visual PDFs. Check `docker compose logs --tail=100 backend` for server-side details.
 
 ## Run the included examples

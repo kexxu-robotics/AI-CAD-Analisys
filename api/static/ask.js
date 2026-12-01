@@ -138,8 +138,12 @@ async function showResult(jobId, result) {
     : ["approximate_area", "model_bbox"].includes(result.evidence_basis)
       ? "The box covers an approximate area selected by the vision model. Verify the visible drawing."
       : "No supporting location was confirmed, so the PDF has no evidence box.";
-  byId("answer-uncertainty").textContent = result.uncertainty;
-  byId("answer-uncertainty").hidden = !result.uncertainty;
+  const contextNote = result.image_reduced_for_context
+    ? "The drawing image was reduced to fit the model context. Verify small labels in the original PDF."
+    : "";
+  const uncertainty = [result.uncertainty, contextNote].filter(Boolean).join(" ");
+  byId("answer-uncertainty").textContent = uncertainty;
+  byId("answer-uncertainty").hidden = !uncertainty;
   byId("ask-download").href = markedUrl;
   showView("marked");
   byId("ask-result").hidden = false;

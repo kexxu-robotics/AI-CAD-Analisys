@@ -18,7 +18,7 @@ from fastapi.responses import FileResponse
 from pydantic import BaseModel, ValidationError
 
 from .config import settings
-from .model_errors import model_error_message
+from .model_errors import ModelStreamError, is_context_limit_error, model_error_message
 from .vlm import _direct_connection, _image_content, _read_stream, _request_data, partial_json_string
 
 logger = logging.getLogger("pdf_comparator.ask")
@@ -62,6 +62,7 @@ class AskJob:
     streamed_characters: int = 0
     stream_events: int = 0
     model_started_at: float = 0.0
+    context_image_reduced: bool = False
     live_answer: str = ""
     live_evidence: str = ""
 
@@ -97,7 +98,8 @@ def _parse_answer(payload: dict) -> ModelAnswer:
 
 def _ask_model(image_path: Path, question: str, searchable_text: str,
                on_chunk: Callable[[str], None] | None = None,
-               on_activity: Callable[[int], None] | None = None) -> ModelAnswer:
+               on_activity: Callable[[int], None] | None = None,
+               on_context_retry: Callable[[], None] | None = None) -> ModelAnswer:
     locations = ", ".join(LOCATIONS)
     prompt = (
         ("/no_think " if "qwen" in settings.VLM_MODEL.lower() else "")
@@ -143,17 +145,28 @@ def _ask_model(image_path: Path, question: str, searchable_text: str,
         headers["Authorization"] = f"Bearer {settings.VLM_API_KEY}"
     opener = request.build_opener(request.ProxyHandler({})) if _direct_connection(url) else request.build_opener()
     for budget in (1200, 2400):
-        if on_chunk:
-            on_chunk("")
-        if on_activity:
-            on_activity(0)
         body["max_tokens"] = budget
-        call = request.Request(
-            url, data=_request_data(body, image_path, settings.VLM_MAX_BODY_MB * 1024 * 1024),
-            headers=headers,
-        )
-        with opener.open(call, timeout=settings.VLM_TIMEOUT_SECONDS) as response:
-            payload = _read_stream(response, on_chunk, on_activity) if settings.VLM_STREAM else json.load(response)
+        for context_attempt in range(2):
+            if on_chunk:
+                on_chunk("")
+            if on_activity:
+                on_activity(0)
+            call = request.Request(
+                url, data=_request_data(body, image_path, settings.VLM_MAX_BODY_MB * 1024 * 1024),
+                headers=headers,
+            )
+            try:
+                with opener.open(call, timeout=settings.VLM_TIMEOUT_SECONDS) as response:
+                    payload = _read_stream(response, on_chunk, on_activity) if settings.VLM_STREAM else json.load(response)
+                break
+            except ModelStreamError as error:
+                if context_attempt or not is_context_limit_error(error):
+                    raise
+                target_bytes = int(len(json.dumps(body).encode("utf-8")) * 0.8)
+                _request_data(body, image_path, target_bytes)
+                logger.warning("Ask exceeded model context; retrying with a smaller image")
+                if on_context_retry:
+                    on_context_retry()
         try:
             return _parse_answer(payload)
         except (ValidationError, ValueError):
@@ -234,8 +247,11 @@ async def _run_ask_job(job: AskJob) -> None:
             job.live_evidence = partial_json_string(content, "evidence")
         def on_activity(count: int) -> None:
             job.stream_events = count
+        def on_context_retry() -> None:
+            job.context_image_reduced = True
+            job.progress = "Model context full; retrying with a smaller image..."
         answer = await asyncio.to_thread(_ask_model, image, job.question, searchable_text,
-                                         on_chunk, on_activity)
+                                         on_chunk, on_activity, on_context_retry)
         job.progress = "Preparing visual evidence..."
         phase = "evidence"
         basis = await asyncio.to_thread(_prepare_evidence, source, answer,
@@ -247,6 +263,7 @@ async def _run_ask_job(job: AskJob) -> None:
             "uncertainty": answer.uncertainty,
             "evidence_basis": basis,
             "bbox": answer.bbox,
+            "image_reduced_for_context": job.context_image_reduced,
             "page": 1,
         }
         (job.directory / "answer.json").write_text(json.dumps(job.result, ensure_ascii=False, indent=2), encoding="utf-8")
