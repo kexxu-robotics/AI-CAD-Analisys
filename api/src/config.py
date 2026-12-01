@@ -1,6 +1,6 @@
 from pathlib import Path
 from typing import List
-from pydantic import field_validator
+from pydantic import Field, field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 class Settings(BaseSettings):
@@ -22,6 +22,7 @@ class Settings(BaseSettings):
     VLM_TIMEOUT_SECONDS: int = 120
     VLM_MAX_REGIONS: int = 50
     VLM_STREAM: bool = False
+    VLM_MAX_BODY_MB: int = Field(default=32, gt=0)
     ASK_MAX_FILE_SIZE_MB: int = 20
 
     model_config = SettingsConfigDict(

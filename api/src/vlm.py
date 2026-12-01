@@ -5,6 +5,7 @@ import base64
 import ipaddress
 import json
 import logging
+import math
 import re
 from pathlib import Path
 from typing import Callable
@@ -13,8 +14,9 @@ from urllib.error import HTTPError, URLError
 from urllib.parse import urlsplit
 
 from pydantic import BaseModel, ValidationError
+import pymupdf
 
-from .model_errors import ModelStreamError, model_error_message
+from .model_errors import ModelRequestTooLarge, ModelStreamError, model_error_message
 
 logger = logging.getLogger("pdf_comparator.vlm")
 
@@ -29,6 +31,39 @@ class RegionExplanation(BaseModel):
 def _image_content(path: Path) -> dict:
     encoded = base64.b64encode(path.read_bytes()).decode("ascii")
     return {"type": "image_url", "image_url": {"url": f"data:image/png;base64,{encoded}"}}
+
+
+def _request_data(body: dict, image_path: Path, max_body_bytes: int = 32 * 1024 * 1024) -> bytes:
+    """Reduce the PNG only when the complete model request exceeds its byte limit."""
+    if max_body_bytes <= 0:
+        raise ValueError("The vision request size limit must be positive.")
+    data = json.dumps(body).encode("utf-8")
+    if len(data) <= max_body_bytes:
+        return data
+
+    image_url = body["messages"][1]["content"][1]["image_url"]
+    original_bytes = image_path.read_bytes()
+    with pymupdf.open(stream=original_bytes, filetype="png") as document:
+        page = document[0]
+        original_width = int.from_bytes(original_bytes[16:20], "big")
+        original_height = int.from_bytes(original_bytes[20:24], "big")
+        scale = min(0.95, 0.95 * math.sqrt(max_body_bytes / len(data)))
+        for _ in range(16):
+            matrix = pymupdf.Matrix(scale * original_width / page.rect.width,
+                                    scale * original_height / page.rect.height)
+            pixmap = page.get_pixmap(matrix=matrix, alpha=False)
+            encoded = base64.b64encode(pixmap.tobytes("png")).decode("ascii")
+            image_url["url"] = f"data:image/png;base64,{encoded}"
+            data = json.dumps(body).encode("utf-8")
+            if len(data) <= max_body_bytes:
+                logger.info("Reduced model image from %dx%d to %dx%d to fit %d-byte request limit",
+                            original_width, original_height, pixmap.width, pixmap.height,
+                            max_body_bytes)
+                return data
+            if pixmap.width == 1 and pixmap.height == 1:
+                break
+            scale *= min(0.8, 0.9 * math.sqrt(max_body_bytes / len(data)))
+    raise ModelRequestTooLarge("The vision request exceeds the configured size limit even after reducing its image.")
 
 
 def _direct_connection(url: str) -> bool:
@@ -163,7 +198,12 @@ def _completion(region: dict, directory: Path, settings, focus_prompt: str = "",
             on_chunk("")
         body["max_tokens"] = token_budget
         body["stream"] = streaming
-        call = request.Request(url, data=json.dumps(body).encode("utf-8"), headers=headers)
+        call = request.Request(
+            url,
+            data=_request_data(body, directory / region["pair_image"],
+                               getattr(settings, "VLM_MAX_BODY_MB", 32) * 1024 * 1024),
+            headers=headers,
+        )
         with opener.open(call, timeout=settings.VLM_TIMEOUT_SECONDS) as response:
             payload = _read_stream(response, on_chunk) if streaming else json.load(response)
         choice = payload["choices"][0]
@@ -257,7 +297,8 @@ async def build_explanation(manifest: Path, settings, focus_prompt: str = "",
                     lines.append(f"- Uncertainty: {result.uncertainty}")
                 summary = result.change or "Change not confirmed."
                 successes += 1
-            except (HTTPError, URLError, TimeoutError, ConnectionError, ModelStreamError) as error:
+            except (HTTPError, URLError, TimeoutError, ConnectionError,
+                    ModelStreamError, ModelRequestTooLarge) as error:
                 message = model_error_message(error)
                 logger.warning("VLM service failed for output page %s, region %s: %s",
                                page, index, type(error).__name__)

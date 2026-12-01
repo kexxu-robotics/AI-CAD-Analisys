@@ -42,6 +42,8 @@ VLM_STREAM=true
 
 The model server must be reachable **from the Docker container**, accept image input through `/chat/completions`, and return text in the OpenAI-compatible response format. Restart the service after changing `.env`: `docker compose up -d --force-recreate`. Never commit `.env` or customer drawings.
 
+Model requests are capped at 32 MB by default (`VLM_MAX_BODY_MB`). Ask and Compare preserve the PNG image as generated when the full request fits; if it exceeds the limit, they reduce its dimensions while preserving aspect ratio before sending it. The model server may impose a smaller limit.
+
 `/ui/config` confirms that model settings are present; it does not check whether the model is currently running. If the model API rejects a request, Ask displays an error instead of continuing to load. Compare stops further AI requests, reports the problem, and still provides the marked visual PDFs. Check `docker compose logs --tail=100 backend` for server-side details.
 
 ## Run the included examples

@@ -18,7 +18,7 @@ from pydantic import BaseModel, ValidationError
 
 from .config import settings
 from .model_errors import model_error_message
-from .vlm import _direct_connection, _image_content, _read_stream, partial_json_string
+from .vlm import _direct_connection, _image_content, _read_stream, _request_data, partial_json_string
 
 logger = logging.getLogger("pdf_comparator.ask")
 router = APIRouter()
@@ -142,7 +142,10 @@ def _ask_model(image_path: Path, question: str, searchable_text: str,
         if on_chunk:
             on_chunk("")
         body["max_tokens"] = budget
-        call = request.Request(url, data=json.dumps(body).encode("utf-8"), headers=headers)
+        call = request.Request(
+            url, data=_request_data(body, image_path, settings.VLM_MAX_BODY_MB * 1024 * 1024),
+            headers=headers,
+        )
         with opener.open(call, timeout=settings.VLM_TIMEOUT_SECONDS) as response:
             payload = _read_stream(response, on_chunk) if settings.VLM_STREAM else json.load(response)
         try:

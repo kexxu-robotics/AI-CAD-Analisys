@@ -17,6 +17,7 @@ os.environ.setdefault("TMP_DIR", "tmp")
 os.environ.setdefault("CORS_ORIGINS", "*")
 
 from api.src import ask
+from api.src.model_errors import model_error_message
 
 
 def sample_pdf(path: Path, pages: int = 1) -> None:
@@ -29,6 +30,11 @@ def sample_pdf(path: Path, pages: int = 1) -> None:
 
 
 class AskTests(unittest.TestCase):
+    def test_model_413_has_actionable_message(self):
+        failure = HTTPError("http://test/v1/chat/completions", 413, "Payload Too Large", {},
+                            io.BytesIO(b'{"error":"body too large"}'))
+        self.assertIn("request size", model_error_message(failure))
+
     def test_failed_model_deploy_returns_actionable_error(self):
         with tempfile.TemporaryDirectory() as temporary:
             directory = Path(temporary)

@@ -1,4 +1,5 @@
 import asyncio
+import base64
 import io
 import json
 import tempfile
@@ -8,7 +9,9 @@ from types import SimpleNamespace
 from urllib.error import HTTPError
 from unittest.mock import patch
 
-from api.src.vlm import RegionExplanation, _completion, build_explanation, partial_json_string
+import pymupdf
+
+from api.src.vlm import RegionExplanation, _completion, _image_content, _request_data, build_explanation, partial_json_string
 
 
 REGION = {
@@ -19,6 +22,43 @@ REGION = {
 
 
 class VlmTests(unittest.TestCase):
+    def test_request_keeps_original_png_when_it_fits(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            image = Path(temporary) / "page.png"
+            image.write_bytes(b"original-png-bytes")
+            body = {"messages": [{}, {"content": [{"type": "text", "text": "Inspect this"},
+                                                _image_content(image)]}]}
+            data = _request_data(body, image, max_body_bytes=1000)
+            sent = json.loads(data)
+            encoded = sent["messages"][1]["content"][1]["image_url"]["url"].split(",", 1)[1]
+            self.assertEqual(base64.b64decode(encoded), image.read_bytes())
+
+    def test_request_reduces_oversized_png_and_preserves_aspect_ratio(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            image = Path(temporary) / "page.png"
+            document = pymupdf.open()
+            page = document.new_page(width=600, height=400)
+            for row in range(35):
+                for column in range(20):
+                    x, y = column * 29, row * 11
+                    page.draw_rect(pymupdf.Rect(x, y, x + 20, y + 8), color=(0, 0, 0))
+                    page.insert_text((x + 1, y + 7), str(row * 20 + column), fontsize=6)
+            original = page.get_pixmap(alpha=False)
+            original.save(image)
+            document.close()
+            body = {"messages": [{}, {"content": [{"type": "text", "text": "Inspect this"},
+                                                _image_content(image)]}]}
+            limit = 15_000
+            self.assertGreater(len(json.dumps(body).encode()), limit)
+            data = _request_data(body, image, max_body_bytes=limit)
+            self.assertLessEqual(len(data), limit)
+            encoded = json.loads(data)["messages"][1]["content"][1]["image_url"]["url"].split(",", 1)[1]
+            with pymupdf.open(stream=base64.b64decode(encoded), filetype="png") as reduced:
+                width, height = reduced[0].rect.width, reduced[0].rect.height
+            self.assertLess(width, original.width)
+            self.assertLess(height, original.height)
+            self.assertAlmostEqual(width / height, original.width / original.height, delta=0.03)
+
     def test_service_failure_stops_repeated_region_requests(self):
         with tempfile.TemporaryDirectory() as temporary:
             manifest = Path(temporary) / "regions.json"
