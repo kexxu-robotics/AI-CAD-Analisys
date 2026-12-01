@@ -54,8 +54,12 @@ function updateLive(jobId, status) {
   }
   byId("ask-live-answer").textContent = live.answer || "Waiting for model output...";
   byId("ask-live-evidence").textContent = live.evidence || "Waiting for model output...";
+  const elapsed = live.elapsed_seconds ? ` · ${live.elapsed_seconds}s elapsed` : "";
   byId("ask-live-tokens").textContent = live.streamed_characters
-    ? `${live.streamed_characters} characters received from the model` : "Waiting for the model stream...";
+    ? `${live.streamed_characters} answer characters received${elapsed}`
+    : live.stream_events
+      ? `Model active · ${live.stream_events} stream updates received${elapsed}. Preparing the answer...`
+      : `Waiting for the first model update${elapsed}...`;
 }
 
 function chooseFile(file) {

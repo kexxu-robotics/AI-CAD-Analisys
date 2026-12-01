@@ -4,6 +4,7 @@ import json
 import os
 import sys
 import tempfile
+import time
 import unittest
 from pathlib import Path
 from urllib.error import HTTPError
@@ -56,7 +57,8 @@ class AskTests(unittest.TestCase):
             job = ask.AskJob("test-job", directory, "What is the H4 diameter?")
             answer = ask.ModelAnswer(answer="The H4 diameter is 16 mm.", evidence="H4 DIA 16",
                                      location="top_right", uncertainty="")
-            def fake_model(image, question, searchable_text, on_chunk):
+            def fake_model(image, question, searchable_text, on_chunk, on_activity):
+                on_activity(4)
                 on_chunk('{"answer":"The H4 diameter is 16 mm.","evidence":"H4 DIA 16"}')
                 return answer
 
@@ -66,6 +68,7 @@ class AskTests(unittest.TestCase):
             self.assertTrue(job.page_ready)
             self.assertEqual(job.live_answer, "The H4 diameter is 16 mm.")
             self.assertEqual(job.live_evidence, "H4 DIA 16")
+            self.assertEqual(job.stream_events, 4)
             self.assertEqual(job.result["evidence_basis"], "searchable_text")
             self.assertEqual(json.loads((directory / "answer.json").read_text())["page"], 1)
             self.assertTrue((directory / "evidence.png").stat().st_size > 0)
@@ -75,6 +78,19 @@ class AskTests(unittest.TestCase):
                 annotations = list(page.annots())
                 self.assertEqual(len(annotations), 1)
                 self.assertTrue(annotations[0].rect.contains(page.search_for("H4 DIA 16")[0]))
+
+    def test_ask_status_reports_model_activity(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            job = ask.AskJob("activity-test", Path(temporary), "Where is H4?",
+                             status="processing", stream_events=12,
+                             model_started_at=time.monotonic() - 5)
+            ask.ask_jobs[job.job_id] = job
+            try:
+                status = asyncio.run(ask.ask_status(job.job_id))
+                self.assertEqual(status["live"]["stream_events"], 12)
+                self.assertGreaterEqual(status["live"]["elapsed_seconds"], 5)
+            finally:
+                ask.ask_jobs.pop(job.job_id, None)
 
     def test_vector_drawing_uses_model_box(self):
         with tempfile.TemporaryDirectory() as temporary:

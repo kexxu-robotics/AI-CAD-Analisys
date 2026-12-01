@@ -146,21 +146,25 @@ class VlmTests(unittest.TestCase):
             })
             midpoint = len(answer) // 2
             events = [
+                {"choices": [{"delta": {"reasoning_content": "checking the crop"}, "finish_reason": None}]},
                 {"choices": [{"delta": {"content": answer[:midpoint]}, "finish_reason": None}]},
                 {"choices": [{"delta": {"content": answer[midpoint:]}, "finish_reason": "stop"}]},
             ]
             stream = b"".join(b"data: " + json.dumps(event).encode() + b"\n\n" for event in events)
             stream += b"data: [DONE]\n\n"
             partials = []
+            activities = []
             with patch("api.src.vlm.request.build_opener") as build_opener:
                 open_url = build_opener.return_value.open
                 open_url.return_value = io.BytesIO(stream)
-                result = _completion(REGION, directory, settings, "", partials.append)
+                result = _completion(REGION, directory, settings, "", partials.append,
+                                     activities.append)
             self.assertEqual(result.change, "hole enlarged")
             self.assertTrue(json.loads(open_url.call_args.args[0].data)["stream"])
             self.assertEqual(open_url.call_count, 1)
             self.assertTrue(any(0 < len(part) < len(answer) for part in partials))
             self.assertEqual(partials[-1], answer)
+            self.assertEqual(activities, [0, 1, 2, 3])
 
     def test_report_emits_live_region_and_stream_fields(self):
         with tempfile.TemporaryDirectory() as temporary:
@@ -171,7 +175,8 @@ class VlmTests(unittest.TestCase):
                                        VLM_MAX_REGIONS=50)
             events = []
 
-            def fake_completion(region, parent, config, focus, on_chunk):
+            def fake_completion(region, parent, config, focus, on_chunk, on_activity):
+                on_activity(2)
                 on_chunk('{"before":"12","after":"1')
                 on_chunk('{"before":"12","after":"16","change":"hole enlarged"}')
                 return RegionExplanation(before="12", after="16", change="hole enlarged",
@@ -182,7 +187,8 @@ class VlmTests(unittest.TestCase):
             self.assertEqual(status, "ready")
             self.assertIn("hole enlarged", report)
             self.assertEqual(events[0]["kind"], "region_started")
-            self.assertEqual(events[1]["fields"]["after"], "1")
+            self.assertEqual(events[1], {"kind": "stream_activity", "events": 2})
+            self.assertEqual(events[2]["fields"]["after"], "1")
             self.assertEqual(events[-1]["summary"], "hole enlarged")
 
     def test_report_handles_page_changes_and_failed_explanation(self):

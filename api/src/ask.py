@@ -4,6 +4,7 @@ import asyncio
 import json
 import logging
 import shutil
+import time
 import uuid
 from dataclasses import dataclass
 from pathlib import Path
@@ -59,6 +60,8 @@ class AskJob:
     error: str = ""
     page_ready: bool = False
     streamed_characters: int = 0
+    stream_events: int = 0
+    model_started_at: float = 0.0
     live_answer: str = ""
     live_evidence: str = ""
 
@@ -93,7 +96,8 @@ def _parse_answer(payload: dict) -> ModelAnswer:
 
 
 def _ask_model(image_path: Path, question: str, searchable_text: str,
-               on_chunk: Callable[[str], None] | None = None) -> ModelAnswer:
+               on_chunk: Callable[[str], None] | None = None,
+               on_activity: Callable[[int], None] | None = None) -> ModelAnswer:
     locations = ", ".join(LOCATIONS)
     prompt = (
         ("/no_think " if "qwen" in settings.VLM_MODEL.lower() else "")
@@ -141,13 +145,15 @@ def _ask_model(image_path: Path, question: str, searchable_text: str,
     for budget in (1200, 2400):
         if on_chunk:
             on_chunk("")
+        if on_activity:
+            on_activity(0)
         body["max_tokens"] = budget
         call = request.Request(
             url, data=_request_data(body, image_path, settings.VLM_MAX_BODY_MB * 1024 * 1024),
             headers=headers,
         )
         with opener.open(call, timeout=settings.VLM_TIMEOUT_SECONDS) as response:
-            payload = _read_stream(response, on_chunk) if settings.VLM_STREAM else json.load(response)
+            payload = _read_stream(response, on_chunk, on_activity) if settings.VLM_STREAM else json.load(response)
         try:
             return _parse_answer(payload)
         except (ValidationError, ValueError):
@@ -221,12 +227,15 @@ async def _run_ask_job(job: AskJob) -> None:
         job.page_ready = True
         job.progress = "Asking the vision model..."
         phase = "model"
+        job.model_started_at = time.monotonic()
         def on_chunk(content: str) -> None:
             job.streamed_characters = len(content)
             job.live_answer = partial_json_string(content, "answer")
             job.live_evidence = partial_json_string(content, "evidence")
+        def on_activity(count: int) -> None:
+            job.stream_events = count
         answer = await asyncio.to_thread(_ask_model, image, job.question, searchable_text,
-                                         on_chunk)
+                                         on_chunk, on_activity)
         job.progress = "Preparing visual evidence..."
         phase = "evidence"
         basis = await asyncio.to_thread(_prepare_evidence, source, answer,
@@ -311,6 +320,9 @@ async def ask_status(job_id: str):
         "live": {
             "page_ready": job.page_ready,
             "streamed_characters": job.streamed_characters,
+            "stream_events": job.stream_events,
+            "elapsed_seconds": int(time.monotonic() - job.model_started_at)
+                               if job.model_started_at and job.status == "processing" else 0,
             "answer": job.live_answer,
             "evidence": job.live_evidence,
         },

@@ -107,10 +107,12 @@ def partial_json_string(content: str, field: str) -> str:
     return "".join(result)
 
 
-def _read_stream(response, on_chunk: Callable[[str], None] | None = None) -> dict:
+def _read_stream(response, on_chunk: Callable[[str], None] | None = None,
+                 on_activity: Callable[[int], None] | None = None) -> dict:
     chunks = []
     finish_reason = None
     received = False
+    event_count = 0
     for raw_line in response:
         line = raw_line.strip()
         if not line.startswith(b"data:"):
@@ -121,6 +123,9 @@ def _read_stream(response, on_chunk: Callable[[str], None] | None = None) -> dic
         event = json.loads(data)
         if "error" in event:
             raise ModelStreamError(str(event["error"]))
+        event_count += 1
+        if on_activity:
+            on_activity(event_count)
         if not received:
             logger.info("VLM stream is returning events")
             received = True
@@ -142,7 +147,8 @@ def _read_stream(response, on_chunk: Callable[[str], None] | None = None) -> dic
 
 
 def _completion(region: dict, directory: Path, settings, focus_prompt: str = "",
-                on_chunk: Callable[[str], None] | None = None) -> RegionExplanation:
+                on_chunk: Callable[[str], None] | None = None,
+                on_activity: Callable[[int], None] | None = None) -> RegionExplanation:
     page_a = region["page_a"]
     page_b = region["page_b"]
     box = ", ".join(str(region[key]) for key in ("x", "y", "width", "height"))
@@ -196,6 +202,8 @@ def _completion(region: dict, directory: Path, settings, focus_prompt: str = "",
     for token_budget in (1600, 3200):
         if on_chunk:
             on_chunk("")
+        if on_activity:
+            on_activity(0)
         body["max_tokens"] = token_budget
         body["stream"] = streaming
         call = request.Request(
@@ -205,7 +213,7 @@ def _completion(region: dict, directory: Path, settings, focus_prompt: str = "",
             headers=headers,
         )
         with opener.open(call, timeout=settings.VLM_TIMEOUT_SECONDS) as response:
-            payload = _read_stream(response, on_chunk) if streaming else json.load(response)
+            payload = _read_stream(response, on_chunk, on_activity) if streaming else json.load(response)
         choice = payload["choices"][0]
         content = choice["message"]["content"]
         if isinstance(content, list):
@@ -286,8 +294,11 @@ async def build_explanation(manifest: Path, settings, focus_prompt: str = "",
                             "fields": {field: partial_json_string(content, field)
                                        for field in ("before", "after", "change", "uncertainty")},
                         })
+                def report_activity(count: int) -> None:
+                    if on_progress:
+                        on_progress({"kind": "stream_activity", "events": count})
                 result = await asyncio.to_thread(_completion, region, manifest.parent, settings,
-                                                 focus_prompt, report_chunk)
+                                                 focus_prompt, report_chunk, report_activity)
                 lines.extend([
                     f"- Before: {result.before or 'Not confirmed.'}",
                     f"- After: {result.after or 'Not confirmed.'}",

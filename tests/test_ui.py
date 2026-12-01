@@ -2,6 +2,7 @@ import asyncio
 import os
 import sys
 import tempfile
+import time
 import unittest
 from pathlib import Path
 
@@ -15,6 +16,18 @@ from api.src import main  # noqa: E402
 
 
 class ResultPreviewTests(unittest.TestCase):
+    def test_compare_status_reports_model_activity(self):
+        job = main.Job(job_id="activity-test", explain=True,
+                       status=main.JobStatus.PROCESSING, stream_events=9,
+                       model_started_at=time.monotonic() - 5)
+        main.jobs[job.job_id] = job
+        try:
+            status = asyncio.run(main.get_status(job.job_id))
+            self.assertEqual(status["analysis"]["stream_events"], 9)
+            self.assertGreaterEqual(status["analysis"]["elapsed_seconds"], 5)
+        finally:
+            main.jobs.pop(job.job_id, None)
+
     def test_current_region_image_is_available_during_analysis(self):
         with tempfile.TemporaryDirectory() as temporary:
             directory = Path(temporary)

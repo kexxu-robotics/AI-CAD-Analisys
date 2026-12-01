@@ -69,8 +69,12 @@ function updateLive(jobId, status) {
   for (const field of ["before", "after", "change"]) {
     byId(`compare-live-${field}`).textContent = analysis.fields?.[field] || "Waiting for model output...";
   }
+  const elapsed = analysis.elapsed_seconds ? ` · ${analysis.elapsed_seconds}s elapsed` : "";
   byId("compare-live-tokens").textContent = analysis.streamed_characters
-    ? `${analysis.streamed_characters} characters received for this region` : "Waiting for the model stream...";
+    ? `${analysis.streamed_characters} answer characters received${elapsed}`
+    : analysis.stream_events
+      ? `Model active · ${analysis.stream_events} stream updates received${elapsed}. Preparing the answer...`
+      : `Waiting for the first model update${elapsed}...`;
   const completed = byId("compare-live-completed");
   completed.replaceChildren();
   for (const item of analysis.completed || []) {
