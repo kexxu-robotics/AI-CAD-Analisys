@@ -8,4 +8,4 @@ RUN npm init -y >/dev/null \
     && rm -rf /var/lib/apt/lists/*
 COPY examples/record_showcase.cjs /runner/record_showcase.cjs
 
-ENTRYPOINT ["xvfb-run", "-a", "node", "/runner/record_showcase.cjs"]
+ENTRYPOINT ["node", "/runner/record_showcase.cjs"]

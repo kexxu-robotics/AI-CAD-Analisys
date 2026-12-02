@@ -24,7 +24,7 @@ With Docker running, start the optional recorder from the repository root:
 docker compose --profile recording run -d --build recorder
 ```
 
-The returned container ID can be followed with `docker logs -f <container-id>`. The browser runs in an isolated virtual display and uses the live backend and configured vision model. It records complete Ask and Compare interactions, saves the downloaded PDF/ZIP and result text, then converts each continuous recording to an accelerated MP4. The full WebM recordings remain available. Results are written under the ignored `examples/output/showcase/<timestamp>-sample/`; a partial or failed model result is labeled as such in `results.json`.
+The returned container ID can be followed with `docker logs -f <container-id>`. The browser runs headlessly in an isolated container and uses the live backend and configured vision model. It records complete Ask and Compare interactions, saves the downloaded PDF/ZIP and result text, then converts each continuous recording to an accelerated MP4. The full WebM recordings remain available. Results are written under the ignored `examples/output/showcase/<timestamp>-sample/`; a partial or failed model result is labeled as such in `results.json`. Headless Chromium may leave embedded PDF frames blank in the recording; inspect the downloaded marked PDF separately.
 
 For the customer drawing pair, copy `P006647-115BK10-020-MC0001_0.PDF` and `P006647-115BK10-020-MC0001_1E.PDF` into the ignored `examples/private/` directory on the machine running Docker. After the sample succeeds, run:
 

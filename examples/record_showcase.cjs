@@ -151,15 +151,20 @@ async function runCompare(page) {
 }
 
 (async () => {
+  console.log(`Starting ${mode} UI recording; output: ${output}`);
   await Promise.all([fs.access(inputs.a), fs.access(inputs.b)]);
   await fs.mkdir(path.join(output, "raw"), { recursive: true });
-  const health = await fetch(`${baseUrl}/health`);
+  console.log("Input PDFs found; checking analyzer health");
+  const health = await fetch(`${baseUrl}/health`, { signal: AbortSignal.timeout(15000) });
   if (!health.ok) throw new Error(`Analyzer health returned HTTP ${health.status}`);
-  const browser = await chromium.launch({ headless: false });
+  console.log("Analyzer healthy; launching isolated Chromium");
+  const browser = await chromium.launch({ headless: true });
   const results = { mode, inputs: { a: path.basename(inputs.a), b: path.basename(inputs.b) },
     baseUrl, startedAt: new Date().toISOString(), output };
   try {
+    console.log("Recording Ask");
     results.ask = await recordFlow(browser, "ask", runAsk);
+    console.log("Recording Compare");
     results.compare = await recordFlow(browser, "compare", runCompare);
   } finally {
     await browser.close();
