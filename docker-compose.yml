@@ -9,3 +9,16 @@ services:
       - path: .env
         required: false
     restart: unless-stopped
+  recorder:
+    profiles: ["recording"]
+    build:
+      context: .
+      dockerfile: examples/Dockerfile.recorder
+    platform: linux/amd64
+    environment:
+      SHOWCASE_BASE_URL: http://backend:8000
+      SHOWCASE_MODE: ${SHOWCASE_MODE:-sample}
+    volumes:
+      - ./examples:/workspace/examples
+    depends_on:
+      - backend
