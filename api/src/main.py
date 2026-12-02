@@ -62,6 +62,8 @@ class Job:
     current_image_ready: bool = False
     streamed_characters: int = 0
     stream_events: int = 0
+    reasoning_characters: int = 0
+    reasoning_preview: str = ""
     model_started_at: float = 0.0
     live_fields: dict = field(default_factory=dict)
     completed_regions: list[dict] = field(default_factory=list)
@@ -207,6 +209,8 @@ async def run_job(job: Job, input1: Path, input2: Path):
                         job.live_fields = {}
                         job.streamed_characters = 0
                         job.stream_events = 0
+                        job.reasoning_characters = 0
+                        job.reasoning_preview = ""
                         job.model_started_at = time.monotonic()
                         job.progress = f"AI analyzing change {job.current_region}/{job.region_count}..."
                     elif kind == "stream":
@@ -214,6 +218,9 @@ async def run_job(job: Job, input1: Path, input2: Path):
                         job.streamed_characters = event["characters"]
                     elif kind == "stream_activity":
                         job.stream_events = event["events"]
+                    elif kind == "reasoning":
+                        job.reasoning_preview = event["preview"]
+                        job.reasoning_characters = event["characters"]
                     elif kind == "region_done":
                         job.completed_regions.append({"index": event["index"],
                                                       "summary": event["summary"]})
@@ -302,6 +309,8 @@ async def get_status(job_id: str):
             "image_ready": job.current_image_ready,
             "streamed_characters": job.streamed_characters,
             "stream_events": job.stream_events,
+            "reasoning_characters": job.reasoning_characters,
+            "reasoning_preview": job.reasoning_preview,
             "elapsed_seconds": int(time.monotonic() - job.model_started_at)
                                if job.model_started_at and job.status == JobStatus.PROCESSING else 0,
             "fields": job.live_fields,

@@ -19,11 +19,13 @@ class ResultPreviewTests(unittest.TestCase):
     def test_compare_status_reports_model_activity(self):
         job = main.Job(job_id="activity-test", explain=True,
                        status=main.JobStatus.PROCESSING, stream_events=9,
+                       reasoning_characters=17, reasoning_preview="checking the crop",
                        model_started_at=time.monotonic() - 5)
         main.jobs[job.job_id] = job
         try:
             status = asyncio.run(main.get_status(job.job_id))
             self.assertEqual(status["analysis"]["stream_events"], 9)
+            self.assertEqual(status["analysis"]["reasoning_preview"], "checking the crop")
             self.assertGreaterEqual(status["analysis"]["elapsed_seconds"], 5)
         finally:
             main.jobs.pop(job.job_id, None)

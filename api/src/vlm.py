@@ -108,8 +108,11 @@ def partial_json_string(content: str, field: str) -> str:
 
 
 def _read_stream(response, on_chunk: Callable[[str], None] | None = None,
-                 on_activity: Callable[[int], None] | None = None) -> dict:
+                 on_activity: Callable[[int], None] | None = None,
+                 on_reasoning: Callable[[str, int], None] | None = None) -> dict:
     chunks = []
+    reasoning_tail = ""
+    reasoning_characters = 0
     finish_reason = None
     received = False
     event_count = 0
@@ -131,6 +134,12 @@ def _read_stream(response, on_chunk: Callable[[str], None] | None = None,
             received = True
         for choice in event.get("choices", []):
             delta = choice.get("delta") or {}
+            reasoning = delta.get("reasoning_content")
+            if isinstance(reasoning, str) and reasoning:
+                reasoning_characters += len(reasoning)
+                reasoning_tail = (reasoning_tail + reasoning)[-2000:]
+                if on_reasoning:
+                    on_reasoning(reasoning_tail, reasoning_characters)
             content = delta.get("content")
             length_before = len(chunks)
             if isinstance(content, str):
@@ -148,7 +157,8 @@ def _read_stream(response, on_chunk: Callable[[str], None] | None = None,
 
 def _completion(region: dict, directory: Path, settings, focus_prompt: str = "",
                 on_chunk: Callable[[str], None] | None = None,
-                on_activity: Callable[[int], None] | None = None) -> RegionExplanation:
+                on_activity: Callable[[int], None] | None = None,
+                on_reasoning: Callable[[str, int], None] | None = None) -> RegionExplanation:
     page_a = region["page_a"]
     page_b = region["page_b"]
     box = ", ".join(str(region[key]) for key in ("x", "y", "width", "height"))
@@ -204,6 +214,8 @@ def _completion(region: dict, directory: Path, settings, focus_prompt: str = "",
             on_chunk("")
         if on_activity:
             on_activity(0)
+        if on_reasoning:
+            on_reasoning("", 0)
         body["max_tokens"] = token_budget
         body["stream"] = streaming
         call = request.Request(
@@ -213,7 +225,7 @@ def _completion(region: dict, directory: Path, settings, focus_prompt: str = "",
             headers=headers,
         )
         with opener.open(call, timeout=settings.VLM_TIMEOUT_SECONDS) as response:
-            payload = _read_stream(response, on_chunk, on_activity) if streaming else json.load(response)
+            payload = _read_stream(response, on_chunk, on_activity, on_reasoning) if streaming else json.load(response)
         choice = payload["choices"][0]
         content = choice["message"]["content"]
         if isinstance(content, list):
@@ -297,8 +309,13 @@ async def build_explanation(manifest: Path, settings, focus_prompt: str = "",
                 def report_activity(count: int) -> None:
                     if on_progress:
                         on_progress({"kind": "stream_activity", "events": count})
+                def report_reasoning(preview: str, characters: int) -> None:
+                    if on_progress:
+                        on_progress({"kind": "reasoning", "preview": preview,
+                                     "characters": characters})
                 result = await asyncio.to_thread(_completion, region, manifest.parent, settings,
-                                                 focus_prompt, report_chunk, report_activity)
+                                                 focus_prompt, report_chunk, report_activity,
+                                                 report_reasoning)
                 lines.extend([
                     f"- Before: {result.before or 'Not confirmed.'}",
                     f"- After: {result.after or 'Not confirmed.'}",

@@ -1,6 +1,6 @@
 # AI CAD Analysis
 
-A local web application for reviewing changes between two CAD-exported PDFs and asking a question about one drawing. A C++23 engine detects visual differences and produces marked PDFs. An optional vision model adds English explanations through an OpenAI-compatible Chat Completions API. The browser displays the PDF image and partial model text while streaming.
+A local web application for reviewing changes between two CAD-exported PDFs and asking a question about one drawing. A C++23 engine detects visual differences and produces marked PDFs. An optional vision model adds English explanations through an OpenAI-compatible Chat Completions API. During streaming, the browser shows the image sent to the model, a live preview of model reasoning when the API supplies `reasoning_content`, and partial structured answer text.
 
 ## Live demo
 
@@ -69,6 +69,8 @@ The [recorded live-model demo](docs/demo/README.md) shows these same PDFs in the
 **Compare** accepts two PDFs at `POST /process`. Poll `/status/{job_id}` and download `/result/{job_id}`. The ZIP contains `comparison.pdf`, `output_a.pdf`, and `output_b.pdf`; with `explain=true`, it also contains `changes.md`. The optional `prompt` field guides the written explanation while the visual engine still detects every change. Each detected region is rendered as an A/B crop for the model. During streaming, `/status/{job_id}` exposes partial fields and `/analysis/{job_id}/region/{index}.png` serves the current crop. Downloading the ZIP removes the temporary job.
 
 **Ask** accepts one single-page PDF (up to 20 MB) and a question at `POST /ask`. Poll `/ask/status/{job_id}`; fetch `marked.pdf`, `evidence.png`, and `answer.json` from `/ask/file/{job_id}/{filename}`. The model receives a rendered page and searchable text when present. Its reported location helps mark an approximate evidence area. The model generates text, not a new CAD file or image. Confirm critical measurements against the original drawing.
+
+The live status endpoints expose up to the latest 2,000 characters of model reasoning as `reasoning_preview` when the model emits it. This is provisional model output, separate from the validated JSON fields and absent from the downloaded report.
 
 ## Development
 

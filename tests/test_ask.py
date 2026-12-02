@@ -64,8 +64,10 @@ class AskTests(unittest.TestCase):
             job = ask.AskJob("test-job", directory, "What is the H4 diameter?")
             answer = ask.ModelAnswer(answer="The H4 diameter is 16 mm.", evidence="H4 DIA 16",
                                      location="top_right", uncertainty="")
-            def fake_model(image, question, searchable_text, on_chunk, on_activity, on_context_retry):
+            def fake_model(image, question, searchable_text, on_chunk, on_activity,
+                           on_context_retry, on_reasoning):
                 on_activity(4)
+                on_reasoning("reading the label", 17)
                 on_chunk('{"answer":"The H4 diameter is 16 mm.","evidence":"H4 DIA 16"}')
                 on_context_retry()
                 return answer
@@ -77,6 +79,8 @@ class AskTests(unittest.TestCase):
             self.assertEqual(job.live_answer, "The H4 diameter is 16 mm.")
             self.assertEqual(job.live_evidence, "H4 DIA 16")
             self.assertEqual(job.stream_events, 4)
+            self.assertEqual(job.reasoning_preview, "reading the label")
+            self.assertEqual(job.reasoning_characters, 17)
             self.assertTrue(job.result["image_reduced_for_context"])
             self.assertEqual(job.result["evidence_basis"], "searchable_text")
             self.assertEqual(json.loads((directory / "answer.json").read_text())["page"], 1)
@@ -92,11 +96,13 @@ class AskTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as temporary:
             job = ask.AskJob("activity-test", Path(temporary), "Where is H4?",
                              status="processing", stream_events=12,
+                             reasoning_characters=17, reasoning_preview="reading the label",
                              model_started_at=time.monotonic() - 5)
             ask.ask_jobs[job.job_id] = job
             try:
                 status = asyncio.run(ask.ask_status(job.job_id))
                 self.assertEqual(status["live"]["stream_events"], 12)
+                self.assertEqual(status["live"]["reasoning_preview"], "reading the label")
                 self.assertGreaterEqual(status["live"]["elapsed_seconds"], 5)
             finally:
                 ask.ask_jobs.pop(job.job_id, None)

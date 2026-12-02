@@ -61,6 +61,8 @@ class AskJob:
     page_ready: bool = False
     streamed_characters: int = 0
     stream_events: int = 0
+    reasoning_characters: int = 0
+    reasoning_preview: str = ""
     model_started_at: float = 0.0
     context_image_reduced: bool = False
     live_answer: str = ""
@@ -99,7 +101,8 @@ def _parse_answer(payload: dict) -> ModelAnswer:
 def _ask_model(image_path: Path, question: str, searchable_text: str,
                on_chunk: Callable[[str], None] | None = None,
                on_activity: Callable[[int], None] | None = None,
-               on_context_retry: Callable[[], None] | None = None) -> ModelAnswer:
+               on_context_retry: Callable[[], None] | None = None,
+               on_reasoning: Callable[[str, int], None] | None = None) -> ModelAnswer:
     locations = ", ".join(LOCATIONS)
     prompt = (
         ("/no_think " if "qwen" in settings.VLM_MODEL.lower() else "")
@@ -151,13 +154,16 @@ def _ask_model(image_path: Path, question: str, searchable_text: str,
                 on_chunk("")
             if on_activity:
                 on_activity(0)
+            if on_reasoning:
+                on_reasoning("", 0)
             call = request.Request(
                 url, data=_request_data(body, image_path, settings.VLM_MAX_BODY_MB * 1024 * 1024),
                 headers=headers,
             )
             try:
                 with opener.open(call, timeout=settings.VLM_TIMEOUT_SECONDS) as response:
-                    payload = _read_stream(response, on_chunk, on_activity) if settings.VLM_STREAM else json.load(response)
+                    payload = _read_stream(response, on_chunk, on_activity,
+                                           on_reasoning) if settings.VLM_STREAM else json.load(response)
                 break
             except ModelStreamError as error:
                 if context_attempt or not is_context_limit_error(error):
@@ -247,11 +253,15 @@ async def _run_ask_job(job: AskJob) -> None:
             job.live_evidence = partial_json_string(content, "evidence")
         def on_activity(count: int) -> None:
             job.stream_events = count
+        def on_reasoning(preview: str, characters: int) -> None:
+            job.reasoning_preview = preview
+            job.reasoning_characters = characters
         def on_context_retry() -> None:
             job.context_image_reduced = True
             job.progress = "Model context full; retrying with a smaller image..."
         answer = await asyncio.to_thread(_ask_model, image, job.question, searchable_text,
-                                         on_chunk, on_activity, on_context_retry)
+                                          on_chunk, on_activity, on_context_retry,
+                                          on_reasoning)
         job.progress = "Preparing visual evidence..."
         phase = "evidence"
         basis = await asyncio.to_thread(_prepare_evidence, source, answer,
@@ -338,6 +348,8 @@ async def ask_status(job_id: str):
             "page_ready": job.page_ready,
             "streamed_characters": job.streamed_characters,
             "stream_events": job.stream_events,
+            "reasoning_characters": job.reasoning_characters,
+            "reasoning_preview": job.reasoning_preview,
             "elapsed_seconds": int(time.monotonic() - job.model_started_at)
                                if job.model_started_at and job.status == "processing" else 0,
             "answer": job.live_answer,

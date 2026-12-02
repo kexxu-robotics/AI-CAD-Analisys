@@ -46,6 +46,8 @@ function showLive() {
     byId(`compare-live-${field}`).textContent = "Waiting for model output...";
   }
   byId("compare-live-tokens").textContent = "";
+  byId("compare-live-reasoning").hidden = true;
+  byId("compare-live-reasoning-text").textContent = "";
   byId("compare-live-completed").replaceChildren();
   byId("compare-live").hidden = false;
   byId("compare-live").scrollIntoView({ behavior: "smooth", block: "start" });
@@ -66,12 +68,19 @@ function updateLive(jobId, status) {
       liveImageRegion = index;
     }
   }
+  const pendingText = analysis.reasoning_characters
+    ? "Model reasoning is arriving; preparing the structured answer..."
+    : "Waiting for model output...";
   for (const field of ["before", "after", "change"]) {
-    byId(`compare-live-${field}`).textContent = analysis.fields?.[field] || "Waiting for model output...";
+    byId(`compare-live-${field}`).textContent = analysis.fields?.[field] || pendingText;
   }
+  byId("compare-live-reasoning-text").textContent = analysis.reasoning_preview || "";
+  byId("compare-live-reasoning").hidden = !analysis.reasoning_preview;
   const elapsed = analysis.elapsed_seconds ? ` · ${analysis.elapsed_seconds}s elapsed` : "";
   byId("compare-live-tokens").textContent = analysis.streamed_characters
     ? `${analysis.streamed_characters} answer characters received${elapsed}`
+    : analysis.reasoning_characters
+      ? `${analysis.reasoning_characters} model reasoning characters received${elapsed}`
     : analysis.stream_events
       ? `Model active · ${analysis.stream_events} stream updates received${elapsed}. Preparing the answer...`
       : `Waiting for the first model update${elapsed}...`;

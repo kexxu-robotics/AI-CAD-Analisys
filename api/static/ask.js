@@ -40,6 +40,8 @@ function showLive(jobId) {
   byId("ask-live-answer").textContent = "Waiting for model output...";
   byId("ask-live-evidence").textContent = "Waiting for model output...";
   byId("ask-live-tokens").textContent = "";
+  byId("ask-live-reasoning").hidden = true;
+  byId("ask-live-reasoning-text").textContent = "";
   byId("ask-live").hidden = false;
   byId("ask-live").scrollIntoView({ behavior: "smooth", block: "start" });
 }
@@ -52,11 +54,18 @@ function updateLive(jobId, status) {
     byId("ask-live-image-note").hidden = true;
     liveImageJobId = jobId;
   }
-  byId("ask-live-answer").textContent = live.answer || "Waiting for model output...";
-  byId("ask-live-evidence").textContent = live.evidence || "Waiting for model output...";
+  const pendingText = live.reasoning_characters
+    ? "Model reasoning is arriving; preparing the structured answer..."
+    : "Waiting for model output...";
+  byId("ask-live-answer").textContent = live.answer || pendingText;
+  byId("ask-live-evidence").textContent = live.evidence || pendingText;
+  byId("ask-live-reasoning-text").textContent = live.reasoning_preview || "";
+  byId("ask-live-reasoning").hidden = !live.reasoning_preview;
   const elapsed = live.elapsed_seconds ? ` · ${live.elapsed_seconds}s elapsed` : "";
   byId("ask-live-tokens").textContent = live.streamed_characters
     ? `${live.streamed_characters} answer characters received${elapsed}`
+    : live.reasoning_characters
+      ? `${live.reasoning_characters} model reasoning characters received${elapsed}`
     : live.stream_events
       ? `Model active · ${live.stream_events} stream updates received${elapsed}. Preparing the answer...`
       : `Waiting for the first model update${elapsed}...`;

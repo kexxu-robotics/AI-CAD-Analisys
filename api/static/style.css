@@ -113,6 +113,10 @@ a { color: inherit; }
 .live-field { padding: 11px 0; border-top: 1px solid #f0f0f0; }
 .live-field strong { display: block; color: #888; font-size: .69rem; text-transform: uppercase; letter-spacing: .08em; }
 .live-field p { margin: 5px 0 0; font-size: .86rem; line-height: 1.5; overflow-wrap: anywhere; }
+.live-reasoning { margin-top: 12px; padding: 12px; border-radius: 8px; background: #f7f7f7; }
+.live-reasoning[hidden] { display: none; }
+.live-reasoning strong { color: #777; font-size: .69rem; text-transform: uppercase; letter-spacing: .08em; }
+.live-reasoning p { max-height: 160px; margin: 8px 0 0; overflow: auto; color: #555; font-size: .78rem; line-height: 1.45; white-space: pre-wrap; overflow-wrap: anywhere; }
 .live-token-count { margin: 14px 0 0; color: #999; font-size: .73rem; }
 .live-completed { border-top: 1px solid #ececec; padding: 16px 24px; font-size: .8rem; }
 .live-completed > strong { font-weight: 650; }
