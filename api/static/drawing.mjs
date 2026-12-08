@@ -39,3 +39,6 @@ try {
   get("zoom").onclick = () => { enlarged = !enlarged; get("zoom").textContent=enlarged ? "Fit page" : "Zoom in"; refresh(); };
   new ResizeObserver(refresh).observe(pane);
 } catch { get("note").textContent="Preview unavailable for this PDF."; }
+
+// Switching PDF tabs updates the blob URL inside this frame's fragment.
+window.addEventListener("hashchange", () => location.reload());
