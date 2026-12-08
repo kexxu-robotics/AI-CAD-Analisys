@@ -163,3 +163,16 @@ a { color: inherit; }
 @media (max-width: 760px) { .app-shell { display: block; } .sidebar { display: none; } .mobile-brand { display: block; font-weight: 700; letter-spacing: -.03em; } .topbar { height: 55px; padding: 0 20px; } .topbar-title { display: none; } .main-content { padding: 34px 17px 25px; } .welcome { margin-bottom: 30px; } .welcome h1 { font-size: 2.25rem; } .upload-grid { grid-template-columns: 1fr; } .action-row { flex-direction: column; align-items: stretch; } .primary-button { width: 100%; } .results-header { align-items: start; flex-direction: column; } .result-actions { width: 100%; justify-content: space-between; } .result-pdf { min-height: 500px; } }
 @media (max-width: 420px) { .drop-zone { height: 230px; } .viewer-toolbar { align-items: stretch; flex-direction: column; } .viewer-tabs { width: 100%; } .viewer-tab { flex: 1; } .viewer-toolbar > a { align-self: end; } }
 @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation-duration: .01ms !important; transition-duration: .01ms !important; } }
+.content-wrap:has(.live-section:not([hidden]), .results:not([hidden]), .ask-result:not([hidden])) > :is(.welcome,.upload-section,.ask-input){display:none}
+.content-wrap > :is(.live-section,.results,.ask-result){margin-top:0}
+.content-wrap .drop-zone,.content-wrap .ask-drop{height:clamp(135px,20vh,210px)}
+.upload-card .pdf-preview,.ask-upload-card .ask-preview{pointer-events:none}
+.file-info strong{max-width:none;overflow-wrap:anywhere;white-space:normal}
+.back-input{margin-bottom:20px}
+.focus-options{margin-top:18px;font-size:.87rem}
+.focus-options summary{cursor:pointer;width:fit-content}
+.focus-options .compare-prompt-block{margin-top:10px}
+.live-text-panel .live-field:has(p:empty),.live-text-panel .live-answer:empty,.live-completed:has(ol:empty){display:none}
+.welcome{margin-bottom:24px}
+.live-reasoning p{color:#3b4442;font-size:.9rem}
+@media (max-width:760px){.sidebar{position:static;height:auto;display:flex;padding:8px}.sidebar-brand,.sidebar-foot,.topbar{display:none}.sidebar-nav{display:flex}.nav-item{min-height:40px}}

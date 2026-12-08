@@ -37,8 +37,8 @@ function clearResult() {
 }
 
 function showLive(jobId) {
-  byId("ask-live-answer").textContent = "Waiting for model output...";
-  byId("ask-live-evidence").textContent = "Waiting for model output...";
+  byId("ask-live-answer").textContent = "";
+  byId("ask-live-evidence").textContent = "";
   byId("ask-live-tokens").textContent = "";
   byId("ask-live-reasoning").hidden = true;
   byId("ask-live-reasoning-text").textContent = "";
@@ -54,21 +54,14 @@ function updateLive(jobId, status) {
     byId("ask-live-image-note").hidden = true;
     liveImageJobId = jobId;
   }
-  const pendingText = live.reasoning_characters
-    ? "Model reasoning is arriving; preparing the structured answer..."
-    : "Waiting for model output...";
-  byId("ask-live-answer").textContent = live.answer || pendingText;
-  byId("ask-live-evidence").textContent = live.evidence || pendingText;
+  byId("ask-live-answer").textContent = live.answer || "";
+  byId("ask-live-evidence").textContent = live.evidence || "";
   byId("ask-live-reasoning-text").textContent = live.reasoning_preview || "";
   byId("ask-live-reasoning").hidden = !live.reasoning_preview;
   const elapsed = live.elapsed_seconds ? ` · ${live.elapsed_seconds}s elapsed` : "";
-  byId("ask-live-tokens").textContent = live.streamed_characters
-    ? `${live.streamed_characters} answer characters received${elapsed}`
-    : live.reasoning_characters
-      ? `${live.reasoning_characters} model reasoning characters received${elapsed}`
-    : live.stream_events
-      ? `Model active · ${live.stream_events} stream updates received${elapsed}. Preparing the answer...`
-      : `Waiting for the first model update${elapsed}...`;
+  const activity = live.streamed_characters ? "Writing the answer"
+    : live.stream_events ? "Reading drawing details" : "Connecting to the model";
+  byId("ask-live-tokens").textContent = activity + elapsed;
 }
 
 function chooseFile(file) {
@@ -85,7 +78,7 @@ function chooseFile(file) {
   selectedFile = file;
   if (previewUrl) URL.revokeObjectURL(previewUrl);
   previewUrl = URL.createObjectURL(file);
-  byId("ask-preview").src = `${previewUrl}#toolbar=0&navpanes=0`;
+  byId("ask-preview").src = `/static/drawing.html#file=${encodeURIComponent(previewUrl)}`;
   byId("ask-preview").hidden = false;
   byId("ask-empty").hidden = true;
   byId("ask-card").classList.add("has-file");
@@ -108,7 +101,7 @@ async function jsonResponse(response) {
 function showView(view) {
   const url = view === "marked" ? markedUrl : previewUrl;
   if (!url) return;
-  byId("ask-result-pdf").src = `${url}#toolbar=1&navpanes=0`;
+  byId("ask-result-pdf").src = `/static/drawing.html#controls=1&file=${encodeURIComponent(url)}`;
   byId("ask-result-pdf").title = view === "marked" ? "PDF with evidence area marked" : "Original PDF";
   byId("ask-open-pdf").href = url;
   for (const tab of document.querySelectorAll("[data-ask-view]")) {
@@ -226,3 +219,8 @@ fetch("/ui/config")
     updateButton();
   })
   .catch(() => setStatus("Could not check the model configuration.", "error"));
+
+document.querySelector(".back-input").addEventListener("click", () => {
+  clearResult();
+  byId("question").focus();
+});

@@ -127,6 +127,7 @@ async function runCompare(page) {
   await page.locator("#file-a").setInputFiles(inputs.a);
   await page.locator("#file-b").setInputFiles(inputs.b);
   if (focus) {
+    await page.locator(".focus-options summary").click();
     await page.locator("#compare-prompt").click();
     await page.locator("#compare-prompt").pressSequentially(focus, { delay: 18 });
   }

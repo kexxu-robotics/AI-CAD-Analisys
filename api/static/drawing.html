@@ -1,0 +1,8 @@
+﻿<!doctype html>
+<html lang="en"><meta charset="utf-8"><title>Drawing preview</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#eef1f0;color:#253331;font:14px system-ui;display:grid;grid-template-rows:1fr auto;height:100vh}main{min-height:0;overflow:auto;display:grid;place-items:safe center;padding:8px}canvas{background:white;box-shadow:0 1px 4px #0002}nav{display:flex;justify-content:center;align-items:center;gap:12px;background:white;padding:6px}button{font:inherit;background:white;border:1px solid #ccc;border-radius:6px;padding:4px 10px;cursor:pointer}[hidden]{display:none}
+</style>
+<main><span id="note" role="status">Opening drawing…</span><canvas hidden></canvas></main>
+<nav hidden><button id="prev" aria-label="Previous page">‹</button><span id="page"></span><button id="next" aria-label="Next page">›</button><button id="zoom">Zoom in</button></nav>
+<script type="module" src="/static/drawing.mjs"></script></html>
